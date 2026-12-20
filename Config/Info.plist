@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>LumiBundleID</key>
+	<string>$(LUMI_BUNDLE_ID)</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>$(LUMI_BUNDLE_ID)</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>lumi</string>
+			</array>
+		</dict>
+	</array>
+	<key>INAlternativeAppNames</key>
+	<array>
+		<dict>
+			<key>INAlternativeAppName</key>
+			<string>Lights</string>
+		</dict>
+		<dict>
+			<key>INAlternativeAppName</key>
+			<string>Movie</string>
+		</dict>
+	</array>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_lumi._tcp</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Lumi uses your local network to control movie mode, sync modes, and relay lights through your Mac.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Lumi optionally uses your approximate location once to calculate sunrise and sunset times offline.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>bluetooth-central</string>
+	</array>
+</dict>
+</plist>

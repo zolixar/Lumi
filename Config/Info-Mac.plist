@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>LumiBundleID</key>
+	<string>$(LUMI_BUNDLE_ID)</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_lumi._tcp</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Lumi uses your local network so your iPhone can turn movie mode on and off.</string>
+</dict>
+</plist>

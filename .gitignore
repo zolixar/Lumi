@@ -1,0 +1,70 @@
+# Local notes and assistant workspaces
+/AGENTS.md
+/led-strip-handoff.md
+/.codex/
+/.claude/
+/CLAUDE.md
+/private/
+
+# Local configuration and signing
+/Config/Local.xcconfig
+*.local.xcconfig
+Secrets.xcconfig
+Secrets.plist
+.env
+.env.*
+!.env.example
+.envrc
+*.p8
+*.p12
+*.pfx
+*.pem
+*.key
+*.cer
+*.certSigningRequest
+*.mobileprovision
+*.provisionprofile
+*.keychain
+*.keychain-db
+
+# Lumi exports can include coordinates and personal schedules
+Lumi-Backup*.json
+
+# macOS
+.DS_Store
+._*
+
+# Xcode user data & derived build artifacts
+xcuserdata/
+*.xcuserstate
+*.xcarchive
+*.xcresult
+*.xcappdata
+*.xccrashpoint
+*.crash
+*.ips
+*.log
+*.logarchive
+*.pcap
+*.pcapng
+*.xcscmblueprint
+*.xccheckout
+build/
+DerivedData/
+*.moved-aside
+*.pbxuser
+!default.pbxuser
+*.mode1v3
+!default.mode1v3
+*.mode2v3
+!default.mode2v3
+*.perspectivev3
+!default.perspectivev3
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# SwiftPM / tooling caches
+.build/
+.swiftpm/

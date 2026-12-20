@@ -1,0 +1,5 @@
+// The simulator and local Mac builds work without a development team.
+LUMI_BUNDLE_ID = com.example.lumi
+
+// Device builds can override the base identifier and DEVELOPMENT_TEAM here.
+#include? "Local.xcconfig"
