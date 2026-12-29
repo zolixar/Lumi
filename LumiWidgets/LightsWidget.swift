@@ -29,13 +29,16 @@ private struct LightsWidgetView: View {
             .containerBackground(.clear, for: .widget)
         } else {
             HStack(alignment: .bottom, spacing: 8) {
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(entry.problem ?? entry.snapshot.title)
-                        .font(.system(size: entry.problem == nil ? 25 : 17, weight: .semibold).width(.condensed))
+                        .font(DS.Font.screenTitle(entry.problem == nil ? 23 : 16))
+                        .tracking(-0.5)
                         .lineLimit(3)
                         .minimumScaleFactor(0.7)
                     if entry.problem == nil, entry.snapshot.light.isOn, !entry.snapshot.isMovieOn {
-                        Text("\(entry.snapshot.light.brightness)%").font(.subheadline)
+                        Text("\(entry.snapshot.light.brightness)%")
+                            .font(DS.Font.rowMetric(13.5))
+                            .foregroundStyle(.white.opacity(0.82))
                     }
                 }
                 .shadow(color: .black.opacity(0.35), radius: 4)

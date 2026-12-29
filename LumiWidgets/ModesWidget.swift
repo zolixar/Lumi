@@ -71,6 +71,6 @@ private struct ModesWidgetView: View {
         .foregroundStyle(.white)
         .padding(13)
         .changesInstantly()
-        .containerBackground(Color.skirting, for: .widget)
+        .containerBackground(DS.Colors.groundDark, for: .widget)
     }
 }

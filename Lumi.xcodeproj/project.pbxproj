@@ -7,7 +7,7 @@ objects = {
 4C554D49000000000000001A = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Lumi.xcconfig; path = Config/Lumi.xcconfig; sourceTree = "<group>"; };
 4C554D490000000000000300 = {isa = PBXFileSystemSynchronizedRootGroup; path = LumiWidgetShared; sourceTree = "<group>"; };
 4C554D490000000000000301 = {isa = PBXFileSystemSynchronizedRootGroup; path = LumiWidgets; sourceTree = "<group>"; };
-4C554D490000000000000302 = {isa = PBXFileSystemSynchronizedBuildFileExceptionSet; membershipExceptions = (Automation/Automation.swift, Automation/SolarTime.swift, LumiConfiguration.swift, Strip/AmbientScene.swift, Strip/Calibration.swift, Strip/LightState.swift, Strip/Look.swift, Strip/Preset.swift, Strip/StripCommand.swift, Strip/StripEffect.swift, Views/Swatch.swift, ); target = 4C554D490000000000000304; };
+4C554D490000000000000302 = {isa = PBXFileSystemSynchronizedBuildFileExceptionSet; membershipExceptions = (Automation/Automation.swift, Automation/SolarTime.swift, LumiConfiguration.swift, Strip/AmbientScene.swift, Strip/Calibration.swift, Strip/LightState.swift, Strip/Look.swift, Strip/Preset.swift, Strip/StripCommand.swift, Strip/StripEffect.swift, Views/DesignTokens.swift, Views/Swatch.swift, ); target = 4C554D490000000000000304; };
 4C554D490000000000000303 = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LumiWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 4C554D490000000000000305 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 4C554D490000000000000306 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };

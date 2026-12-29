@@ -1,21 +1,29 @@
 import SwiftUI
 
-/// Each effect is a cut length of tape carrying the colours it runs through.
+/// Built-in controller effects grouped into top-lit Graphite cards by motion style,
+/// each effect rendered as a tactile recessed strip carrying its emitter palette.
 struct EffectList: View {
     var selection: UInt8?
     var onSelect: (StripEffect) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 22) {
+        VStack(alignment: .leading, spacing: 14) {
             ForEach(StripEffect.Style.allCases, id: \.self) { style in
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(style.rawValue)
-                        .font(.title3.weight(.semibold))
-                        .accessibilityAddTraits(.isHeader)
-                    Text(style.summary)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    FlowLayout(spacing: 10) {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 10) {
+                        TintedIconTile(systemName: style.symbol, color: style.tint, size: 32, iconSize: 15)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(style.rawValue)
+                                .font(DS.Font.cardTitle(16))
+                                .foregroundStyle(DS.Colors.ink)
+                                .accessibilityAddTraits(.isHeader)
+                            Text(style.summary)
+                                .font(.system(size: 13))
+                                .foregroundStyle(DS.Colors.inkMuted)
+                        }
+                    }
+
+                    FlowLayout(spacing: 9) {
                         ForEach(StripEffect.all.filter { $0.style == style }) { effect in
                             Button { onSelect(effect) } label: { segment(effect) }
                                 .buttonStyle(PressStyle())
@@ -24,6 +32,7 @@ struct EffectList: View {
                         }
                     }
                 }
+                .panel()
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -32,32 +41,29 @@ struct EffectList: View {
 
     private func segment(_ effect: StripEffect) -> some View {
         let isSelected = selection == effect.code
+        let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
         return HStack(spacing: 5) {
             ForEach(Array(effect.colours.enumerated()), id: \.offset) { _, colour in
                 Circle()
-                    .fill(RadialGradient(colors: [colour.color.mix(with: .white, by: 0.25), colour.color],
-                                         center: .init(x: 0.38, y: 0.36), startRadius: 0, endRadius: 11))
-                    .strokeBorder(.black.opacity(0.22), lineWidth: 1)
-                    .frame(width: 20, height: 20)
+                    .fill(
+                        RadialGradient(
+                            colors: [colour.color.mix(with: .white, by: 0.25), colour.color],
+                            center: .init(x: 0.38, y: 0.36),
+                            startRadius: 0,
+                            endRadius: 10
+                        )
+                    )
+                    .overlay(Circle().strokeBorder(.black.opacity(0.18), lineWidth: 0.75))
+                    .frame(width: 18, height: 18)
             }
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 9)
         .frame(height: 36)
-        .background(
-            LinearGradient(colors: [Color.tape.mix(with: .white, by: 0.06), Color.tape.mix(with: .black, by: 0.06)],
-                           startPoint: .top, endPoint: .bottom),
-            in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-        )
+        .background(isSelected ? DS.Colors.greenTint : DS.Colors.well, in: shape)
         .overlay {
-            if isSelected {
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .strokeBorder(.white, lineWidth: 2.5)
-                    .padding(-4.5)
-                    .shadow(color: effect.colours[0].color.opacity(0.65), radius: 6)
-            }
+            shape.strokeBorder(isSelected ? DS.Colors.green : DS.Colors.hair, lineWidth: isSelected ? 2 : 1)
         }
-        .padding(.vertical, 5)
-        .contentShape(Rectangle())
+        .contentShape(shape)
     }
 }
 
@@ -82,7 +88,7 @@ private struct FlowLayout: Layout {
         return subviews.map { subview in
             let size = subview.sizeThatFits(.unspecified)
             if origin.x > 0, origin.x + size.width > width {
-                origin = CGPoint(x: 0, y: origin.y + rowHeight)
+                origin = CGPoint(x: 0, y: origin.y + rowHeight + spacing)
                 rowHeight = 0
             }
             defer {
@@ -97,9 +103,25 @@ private struct FlowLayout: Layout {
 private extension StripEffect.Style {
     var summary: String {
         switch self {
-        case .fade: "Melts from one colour into the next"
-        case .jump: "Switches colour in steps"
-        case .blink: "Flashes on and off"
+        case .fade: "Melts smoothly from one colour into the next"
+        case .jump: "Switches colour in rhythmic steps"
+        case .blink: "Pulses and flashes on and off"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .fade: "circle.lefthalf.filled"
+        case .jump: "arrow.right.arrow.left"
+        case .blink: "bolt.fill"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .fade: DS.Colors.purple
+        case .jump: DS.Colors.cyan
+        case .blink: DS.Colors.amber
         }
     }
 }

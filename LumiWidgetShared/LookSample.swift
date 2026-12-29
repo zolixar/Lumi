@@ -1,12 +1,12 @@
 import SwiftUI
 
 extension Color {
-    /// Panels on the skirting board.
-    static let panel = Color(red: 0x2C / 255, green: 0x30 / 255, blue: 0x45 / 255)
-    /// Elevated subtle rim highlight on panels.
-    static let panelStroke = Color.white.opacity(0.09)
-    /// Copper solder pads, lightened enough to read as an accent on the dark panels.
-    static let accent = Color(red: 0xE3 / 255, green: 0xA6 / 255, blue: 0x6B / 255)
+    /// Raised card surface (#2B2B30 dark / #FFFFFF light).
+    static let panel = DS.Colors.raised
+    /// Subtle 1px hairline border.
+    static let panelStroke = DS.Colors.hair
+    /// Brand semantic green reserved for active/earned/primary actions (#22C55E).
+    static let accent = DS.Colors.green
 }
 
 /// A small patch of wall lit by a look: what a mode will do to the room.
@@ -40,7 +40,7 @@ struct LookSample: View {
         Canvas { context, size in
             let pitch = size.width / CGFloat(ledCount), scale: CGFloat = isCompact ? 0.72 : 1, y = 16 * scale
             context.fill(Path(CGRect(origin: .zero, size: size)), with: .linearGradient(
-                Gradient(colors: [Color.wall, Color.wall.mix(with: .skirting, by: 0.45)]),
+                Gradient(colors: [DS.Colors.showcaseTop, DS.Colors.showcaseBottom]),
                 startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)
             ))
 

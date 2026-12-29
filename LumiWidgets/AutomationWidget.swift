@@ -53,15 +53,24 @@ private struct AutomationWidgetView: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Spacer(minLength: 0)
                     if let next {
-                        Text(day(next)).font(.subheadline)
+                        Text(day(next))
+                            .font(DS.Font.rowLabel(13))
+                            .foregroundStyle(.white.opacity(0.82))
                         Text(next.date, style: .time)
-                            .font(.system(size: 34, weight: .semibold).width(.condensed).monospacedDigit())
+                            .font(DS.Font.metric(31))
+                            .tracking(-0.7)
                             .lineLimit(1)
                             .minimumScaleFactor(0.6)
-                        Text(name(next)).font(.subheadline.weight(.semibold)).lineLimit(2)
+                        Text(name(next))
+                            .font(DS.Font.rowLabel(13.5))
+                            .lineLimit(2)
                     } else {
-                        Text("No automations").font(.system(size: 22, weight: .semibold).width(.condensed))
-                        Text("Tap to add one").font(.subheadline)
+                        Text("No automations")
+                            .font(DS.Font.screenTitle(20))
+                            .tracking(-0.4)
+                        Text("Tap to add one")
+                            .font(.subheadline)
+                            .foregroundStyle(.white.opacity(0.78))
                     }
                 }
                 .shadow(color: .black.opacity(0.4), radius: 4)

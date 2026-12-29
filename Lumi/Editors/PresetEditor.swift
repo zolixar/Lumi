@@ -10,25 +10,36 @@ struct PresetEditor: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    ModeTile(name: trimmedName.isEmpty ? "New mode" : trimmedName, symbol: preset.symbol,
-                             sample: LookSample(preset.look, ledCount: 7), isOn: false)
-                        .frame(height: 132)
-                    TextField("Name", text: $preset.name)
+                VStack(alignment: .leading, spacing: 18) {
+                    ModeTile(
+                        name: trimmedName.isEmpty ? "New mode" : trimmedName,
+                        symbol: preset.symbol,
+                        sample: LookSample(preset.look, ledCount: 7),
+                        isOn: false,
+                        cornerRadius: DS.Radius.card
+                    )
+                    .frame(height: 132)
+
+                    TextField("Mode name", text: $preset.name)
+                        .font(DS.Font.rowLabel(15.5))
+                        .foregroundStyle(DS.Colors.ink)
                         .textInputAutocapitalization(.words)
-                        .padding(14)
-                        .background(Color.panel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .strokeBorder(Color.panelStroke, lineWidth: 1)
-                        }
-                    symbols
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 13)
+                        .topLitCard(radius: DS.Radius.action)
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        DSEyebrow(title: "Icon")
+                        symbols
+                    }
+                    .panel()
+
                     LookPicker(look: $preset.look)
                     TryButton(look: preset.look)
                 }
                 .padding(20)
             }
-            .background(Color.skirting)
+            .background(DS.Colors.ground.ignoresSafeArea())
             .navigationTitle(isNew ? "New mode" : "Edit mode")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -45,25 +56,31 @@ struct PresetEditor: View {
                         }
                         dismiss()
                     }
+                    .fontWeight(.semibold)
                     .disabled(trimmedName.isEmpty)
                 }
             }
         }
-        .preferredColorScheme(.dark)
     }
 
     private var symbols: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 8), spacing: 6) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 8), spacing: 7) {
             ForEach(Preset.symbols, id: \.self) { symbol in
-                Button { preset.symbol = symbol } label: {
+                let isSelected = preset.symbol == symbol
+                Button {
+                    withAnimation(DS.Motion.standard) { preset.symbol = symbol }
+                } label: {
                     Image(systemName: symbol)
-                        .frame(maxWidth: .infinity, minHeight: 40)
-                        .foregroundStyle(preset.symbol == symbol ? Color.skirting : .white)
-                        .background(preset.symbol == symbol ? Color.accent : Color.panel.opacity(0.6),
-                                    in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .font(.system(size: 15, weight: .semibold))
+                        .frame(maxWidth: .infinity, minHeight: 38)
+                        .foregroundStyle(isSelected ? Color.white : DS.Colors.ink)
+                        .background(
+                            isSelected ? DS.Colors.green : DS.Colors.well,
+                            in: RoundedRectangle(cornerRadius: DS.Radius.iconTile, style: .continuous)
+                        )
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(preset.symbol == symbol ? .isSelected : [])
+                .buttonStyle(PressStyle())
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
     }

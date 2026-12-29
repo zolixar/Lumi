@@ -27,6 +27,14 @@ final class MacTriggers {
             updatePolling()
         }
     }
+    var showFollowSun: Bool {
+        didSet {
+            UserDefaults.standard.set(showFollowSun, forKey: "trigger.showFollowSun")
+            if !showFollowSun && circadianEnabled {
+                circadianEnabled = false
+            }
+        }
+    }
     var circadianEnabled: Bool {
         didSet {
             UserDefaults.standard.set(circadianEnabled, forKey: "trigger.circadian")
@@ -67,7 +75,9 @@ final class MacTriggers {
         followMacSleep = d.bool(forKey: "trigger.followMacSleep")
         autoMovieForVideoApps = d.bool(forKey: "trigger.autoMovie")
         cameraFillLight = d.bool(forKey: "trigger.cameraFill")
-        circadianEnabled = d.bool(forKey: "trigger.circadian")
+        let showSun = d.object(forKey: "trigger.showFollowSun") as? Bool ?? true
+        showFollowSun = showSun
+        circadianEnabled = showSun && d.bool(forKey: "trigger.circadian")
         hotkeysEnabled = d.object(forKey: "trigger.hotkeys") as? Bool ?? true
     }
 

@@ -71,7 +71,7 @@ private struct EffectsWidgetView: View {
         .foregroundStyle(.white)
         .padding(13)
         .changesInstantly()
-        .containerBackground(Color.skirting, for: .widget)
+        .containerBackground(DS.Colors.groundDark, for: .widget)
     }
 
     private func sample(_ effect: StripEffect) -> LookSample {

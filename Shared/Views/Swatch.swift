@@ -55,10 +55,10 @@ extension RGB {
     }
 }
 
-/// The room Lumi draws: a plaster wall at dusk above a darker skirting board.
+/// Surface and physical strip aliases mapped to the Soft-Tactile Graphite Design System.
 extension Color {
-    static let wall = Color(red: 0x3A / 255, green: 0x3F / 255, blue: 0x55 / 255)
-    static let skirting = Color(red: 0x20 / 255, green: 0x23 / 255, blue: 0x33 / 255)
+    static let wall = DS.Colors.showcaseTop
+    static let skirting = DS.Colors.ground
     static let tape = Color(red: 0xE4 / 255, green: 0xE3 / 255, blue: 0xDC / 255)
     static let copper = Color(red: 0xC0 / 255, green: 0x84 / 255, blue: 0x4A / 255)
 }

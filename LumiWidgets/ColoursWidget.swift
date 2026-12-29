@@ -31,6 +31,10 @@ private struct ColoursWidgetView: View {
         }
         .padding(13)
         .changesInstantly()
-        .containerBackground(for: .widget) { entry.snapshot.light.isOn ? Color.wall.mix(with: entry.snapshot.light.colour.color, by: 0.25) : .wall }
+        .containerBackground(for: .widget) {
+            entry.snapshot.light.isOn
+                ? DS.Colors.groundDark.mix(with: entry.snapshot.light.colour.color, by: 0.22)
+                : DS.Colors.groundDark
+        }
     }
 }

@@ -31,10 +31,12 @@ private struct BrightnessWidgetView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Spacer(minLength: 0)
                 if let problem = entry.problem {
-                    Text(problem).font(.system(size: 17, weight: .semibold).width(.condensed))
+                    Text(problem)
+                        .font(DS.Font.cardTitle(16))
                 } else {
                     Text(entry.snapshot.brightnessText)
-                        .font(.system(size: 38, weight: .semibold).width(.condensed).monospacedDigit())
+                        .font(DS.Font.metric(34))
+                        .tracking(-0.8)
                 }
                 LevelRamp(snapshot: entry.snapshot).frame(height: 52)
             }

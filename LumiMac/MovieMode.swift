@@ -346,7 +346,8 @@ final class MovieMode {
             if let loc = config.solarLocation { SolarLocation.save(loc) }
             if let cal = config.calibration { strip.calibration = cal }
             if let swap = config.swapGreenBlue { strip.swapGreenBlue = swap }
-            if let circ = config.circadianEnabled { MacTriggers.shared.circadianEnabled = circ }
+            if let showSun = config.showFollowSun { MacTriggers.shared.showFollowSun = showSun }
+            if let circ = config.circadianEnabled { MacTriggers.shared.circadianEnabled = MacTriggers.shared.showFollowSun && circ }
 
         case .lightCommand:
             guard let payload = request.payload,

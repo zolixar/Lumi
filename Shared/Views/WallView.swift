@@ -64,12 +64,12 @@ private struct LitWall: View, Animatable {
             let pitch = size.width / 7
             let leds = (0..<7).map { CGPoint(x: (CGFloat($0) + 0.5) * pitch, y: tapeY) }
 
-            // Subtle architectural plaster depth from ceiling shadow down to skirting edge.
+            // Always-dark graphite showcase well (#1C1C1F -> #151517) so emitted LED light retains deep contrast in both themes.
             context.fill(Path(CGRect(origin: .zero, size: size)), with: .linearGradient(
                 Gradient(stops: [
-                    .init(color: Color.wall.mix(with: .black, by: 0.14), location: 0),
-                    .init(color: Color.wall, location: 0.28),
-                    .init(color: Color.wall.mix(with: .skirting, by: 0.38), location: 1),
+                    .init(color: DS.Colors.showcaseTop.mix(with: .black, by: 0.10), location: 0),
+                    .init(color: DS.Colors.showcaseTop, location: 0.28),
+                    .init(color: DS.Colors.showcaseBottom, location: 1),
                 ]),
                 startPoint: .zero,
                 endPoint: CGPoint(x: 0, y: size.height)

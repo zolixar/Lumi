@@ -235,7 +235,8 @@ final class MacLink {
             solarLocation: SolarLocation.load(),
             calibration: strip.calibration,
             swapGreenBlue: strip.swapGreenBlue,
-            circadianEnabled: Lights.isCircadianEnabled
+            circadianEnabled: Lights.isCircadianEnabled,
+            showFollowSun: Lights.isFollowSunFeatureEnabled
         )
         guard let data = try? JSONEncoder().encode(config) else { return }
         _ = try? await ask(.syncConfig, payload: data, patient: false)

@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// A day as a length of LED tape, one LED an hour, lit while the automation has the lights on.
-/// Includes a subtle copper hairline marking the current time of day and respects 12h / 24h locales.
+/// A 24-hour contribution-style LED timeline showing when an automation keeps the lights lit,
+/// with rounded-square emitter cells, a live emerald current-time needle, and tabular-nums axis labels.
 struct DayBar: View {
     var automation: Automation
+    @Environment(\.colorScheme) private var scheme
 
     private var uses24Hour: Bool {
         let format = DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: .current) ?? ""
@@ -17,28 +18,61 @@ struct DayBar: View {
     }
 
     var body: some View {
-        VStack(spacing: 5) {
+        VStack(spacing: 6) {
             Canvas { context, size in
-                context.fill(Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 5), with: .color(.tape))
-                let pitch = size.width / 24
+                let trackRect = CGRect(origin: .zero, size: size)
+                let trackColor = scheme == .dark ? DS.Colors.wellDark : DS.Colors.wellLight
+                let unlitCell = scheme == .dark ? Color.white.opacity(0.10) : Color(hex: 0x1C1C1E, opacity: 0.10)
+                let trackStroke = scheme == .dark ? Color.white.opacity(0.06) : Color.black.opacity(0.06)
+
+                context.fill(Path(roundedRect: trackRect, cornerRadius: 9), with: .color(trackColor))
+                context.stroke(Path(roundedRect: trackRect.insetBy(dx: 0.5, dy: 0.5), cornerRadius: 9),
+                               with: .color(trackStroke), lineWidth: 1)
+
+                let insetX: CGFloat = 5
+                let usableWidth = max(size.width - insetX * 2, 1)
+                let pitch = usableWidth / 24
+                let cellSize = min(max(pitch - 2.6, 5.5), 10)
+
                 for hour in 0..<24 {
-                    let box = CGRect(x: (CGFloat(hour) + 0.5) * pitch - 4.5, y: size.height / 2 - 4.5, width: 9, height: 9)
-                    let litColour = colour(at: hour)
-                    context.fill(Path(ellipseIn: box), with: .color(litColour?.color ?? Color(white: 0.64)))
-                    context.stroke(Path(ellipseIn: box), with: .color(.black.opacity(0.2)), lineWidth: 0.5)
+                    let cx = insetX + (CGFloat(hour) + 0.5) * pitch
+                    let cellRect = CGRect(
+                        x: cx - cellSize / 2,
+                        y: (size.height - cellSize) / 2,
+                        width: cellSize,
+                        height: cellSize
+                    )
+                    let cellPath = Path(roundedRect: cellRect, cornerRadius: DS.Radius.heatmapCell)
+                    if let litColour = colour(at: hour) {
+                        context.fill(cellPath, with: .color(litColour.color))
+                        context.stroke(
+                            cellPath,
+                            with: .color(.black.opacity(scheme == .dark ? 0.16 : 0.24)),
+                            lineWidth: scheme == .dark ? 0.5 : 0.75
+                        )
+                    } else {
+                        context.fill(cellPath, with: .color(unlitCell))
+                    }
                 }
 
-                // Subtle copper needle showing the current time on the 24-hour strip.
-                let nowX = size.width * currentHourFraction
+                // Current-time indicator needle in semantic emerald green.
+                let nowX = insetX + usableWidth * currentHourFraction
                 var needle = Path()
-                needle.move(to: CGPoint(x: nowX, y: 0))
-                needle.addLine(to: CGPoint(x: nowX, y: size.height))
-                context.stroke(needle, with: .color(Color.skirting), lineWidth: 2.5)
-                context.stroke(needle, with: .color(Color.accent), lineWidth: 1.4)
+                needle.move(to: CGPoint(x: nowX, y: 2))
+                needle.addLine(to: CGPoint(x: nowX, y: size.height - 2))
+                context.stroke(
+                    needle,
+                    with: .color(scheme == .dark ? DS.Colors.groundDark : DS.Colors.raisedLight),
+                    style: StrokeStyle(lineWidth: 3.5, lineCap: .round)
+                )
+                context.stroke(
+                    needle,
+                    with: .color(DS.Colors.green),
+                    style: StrokeStyle(lineWidth: 1.8, lineCap: .round)
+                )
             }
-            .frame(height: 22)
+            .frame(height: 24)
 
-            // Each label sits under the moment it names: the left edge of that hour's LED.
             GeometryReader { proxy in
                 ForEach([0, 6, 12, 18, 24], id: \.self) { hour in
                     Text(label(for: hour))
@@ -48,9 +82,9 @@ struct DayBar: View {
                         .offset(x: proxy.size.width * CGFloat(hour) / 24)
                 }
             }
-            .frame(height: 16)
-            .font(.caption.monospacedDigit())
-            .foregroundStyle(.secondary)
+            .frame(height: 14)
+            .font(DS.Font.rowMetric(11))
+            .foregroundStyle(DS.Colors.inkFaint)
         }
         .opacity(automation.isEnabled ? 1 : 0.45)
         .accessibilityHidden(true)
@@ -71,7 +105,6 @@ struct DayBar: View {
         let start = automation.resolvedStart()
         let endRaw = automation.resolvedEnd()
         let middle = hour * 60 + 30
-        // An hour the automation starts in counts as lit, however late in it that is.
         let first = start / 60 * 60
         let end = automation.ending == .nothing ? 24 * 60 : endRaw
         let wraps = automation.ending != .nothing && end <= start
@@ -81,7 +114,6 @@ struct DayBar: View {
             return automation.startLook.colours[hour % automation.startLook.colours.count]
         }
         if automation.ending == .change {
-            // After the end transition, the lights remain on `endLook` for the rest of the day until next start.
             let isAfterChange = wraps ? (middle >= end && middle < first) : (middle >= end)
             if isAfterChange {
                 return automation.endLook.colours[hour % automation.endLook.colours.count]

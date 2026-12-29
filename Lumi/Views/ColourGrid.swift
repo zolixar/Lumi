@@ -15,7 +15,7 @@ struct ColourGrid: View {
                     HStack(spacing: spacing) {
                         ForEach(row) { swatch in
                             LEDChip(colour: swatch.rgb.color, isSelected: selection == swatch.rgb)
-                                .scaleEffect(touched == swatch ? 1.2 : 1)
+                                .scaleEffect(touched == swatch ? 1.18 : 1)
                                 .zIndex(touched == swatch ? 1 : 0)
                                 .accessibilityElement()
                                 .accessibilityLabel(swatch.name)
@@ -31,7 +31,7 @@ struct ColourGrid: View {
                     .onChanged { pick(at: $0.location, in: proxy.size) }
                     .onEnded { _ in touched = nil }
             )
-            .animation(.snappy(duration: 0.15), value: touched)
+            .animation(DS.Motion.standard, value: touched)
         }
         .aspectRatio(CGFloat(Swatch.grid[0].count) / CGFloat(Swatch.grid.count), contentMode: .fit)
         .sensoryFeedback(.selection, trigger: touched) { _, new in new != nil }

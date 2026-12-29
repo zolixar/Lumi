@@ -20,7 +20,8 @@ private struct RemoteWidgetView: View {
         VStack(spacing: 10) {
             HStack(alignment: .bottom) {
                 Text(entry.problem ?? snapshot.title)
-                    .font(.system(size: 28, weight: .semibold).width(.condensed))
+                    .font(DS.Font.screenTitle(25))
+                    .tracking(-0.6)
                     .lineLimit(2)
                     .minimumScaleFactor(0.7)
                     .shadow(color: .black.opacity(0.35), radius: 4)
@@ -34,7 +35,7 @@ private struct RemoteWidgetView: View {
             HStack(alignment: .bottom, spacing: 10) {
                 LevelRamp(snapshot: snapshot)
                 Text(snapshot.brightnessText)
-                    .font(.title3.weight(.semibold).monospacedDigit())
+                    .font(DS.Font.metric(19))
                     .frame(width: 60, alignment: .trailing)
             }
             .frame(height: 42)
@@ -61,8 +62,8 @@ private struct RemoteWidgetView: View {
         .containerBackground(for: .widget) {
             ZStack {
                 snapshot.sample(ledCount: 6)
-                // Settles the glow behind the buttons.
-                LinearGradient(stops: [.init(color: .clear, location: 0.2), .init(color: .skirting.opacity(0.85), location: 0.5)],
+                // Settles the glow behind the buttons into deep graphite (#1F1F23).
+                LinearGradient(stops: [.init(color: .clear, location: 0.2), .init(color: DS.Colors.groundDark.opacity(0.88), location: 0.5)],
                                startPoint: .top, endPoint: .bottom)
             }
         }

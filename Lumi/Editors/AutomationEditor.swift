@@ -14,7 +14,9 @@ struct AutomationEditor: View {
                 Group {
                     Section {
                         TextField("Name, such as Evening", text: $automation.name)
+                            .font(DS.Font.rowLabel(15))
                         days
+                            .padding(.vertical, 4)
                     }
 
                     Section {
@@ -84,12 +86,13 @@ struct AutomationEditor: View {
                             AutomationStore.shared.delete(automation)
                             dismiss()
                         }
+                        .foregroundStyle(DS.Colors.destructive)
                     }
                 }
-                .listRowBackground(Color.panel)
+                .listRowBackground(DS.Colors.raised)
             }
             .scrollContentBackground(.hidden)
-            .background(Color.skirting)
+            .background(DS.Colors.ground.ignoresSafeArea())
             .navigationTitle(isNew ? "New automation" : "Edit automation")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -101,15 +104,14 @@ struct AutomationEditor: View {
                         AutomationStore.shared.save(automation)
                         dismiss()
                     }
+                    .fontWeight(.semibold)
                     .disabled(automation.days.isEmpty)
                 }
             }
             .sheet(isPresented: $showsLocation) {
                 NavigationStack { LocationSettingsView() }
-                    .preferredColorScheme(.dark)
             }
         }
-        .preferredColorScheme(.dark)
     }
 
     private func offsetRow(anchor: Automation.TimeAnchor, offset: Binding<Int>, resolved: Int) -> some View {
@@ -119,8 +121,8 @@ struct AutomationEditor: View {
                     Text(offsetLabel(anchor: anchor, offset: offset.wrappedValue))
                     Spacer()
                     Text(Automation.time(resolved))
-                        .font(.subheadline.monospacedDigit())
-                        .foregroundStyle(Color.accent)
+                        .font(DS.Font.rowMetric(14))
+                        .foregroundStyle(DS.Colors.greenLift)
                 }
             }
         }
@@ -143,17 +145,19 @@ struct AutomationEditor: View {
     }
 
     private var days: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 6) {
             ForEach(Automation.weekdays, id: \.self) { day in
                 let isOn = automation.days.contains(day)
                 Button {
-                    if isOn { automation.days.remove(day) } else { automation.days.insert(day) }
+                    withAnimation(DS.Motion.standard) {
+                        if isOn { automation.days.remove(day) } else { automation.days.insert(day) }
+                    }
                 } label: {
                     Text(Calendar.current.veryShortStandaloneWeekdaySymbols[day - 1])
-                        .font(.headline)
-                        .foregroundStyle(isOn ? Color.skirting : .white)
-                        .frame(maxWidth: .infinity, minHeight: 40)
-                        .background(isOn ? Color.accent : .white.opacity(0.08), in: Circle())
+                        .font(.system(size: 14, weight: .bold, design: .rounded))
+                        .foregroundStyle(isOn ? Color.white : DS.Colors.ink)
+                        .frame(maxWidth: .infinity, minHeight: 38)
+                        .background(isOn ? DS.Colors.green : DS.Colors.well, in: Circle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Calendar.current.weekdaySymbols[day - 1])
@@ -173,6 +177,7 @@ struct AutomationEditor: View {
             LabeledContent("Light") {
                 HStack(spacing: 8) {
                     Text(look.wrappedValue.name)
+                        .font(DS.Font.rowLabel(14))
                     LEDChip(colour: look.wrappedValue.colours[0].color).frame(width: 24, height: 24)
                 }
             }

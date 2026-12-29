@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Tactile luminous pill slider styled to match Lumi's physical dark panels:
-/// thick recessed track filled with the active light colour (or accent), live readout, and crisp haptic detents.
+/// Tactile Soft-Tactile Graphite slider with concentric 14pt radius, recessed well track (#3A3A40 / #E4E4E9),
+/// guaranteed 1.5% minimum accent sliver even at 0%, spring physics, and luminance-aware dual-layer text legibility.
 struct LuminousSlider: View {
     var title: String
     var icon: String
@@ -12,6 +12,7 @@ struct LuminousSlider: View {
 
     @State private var detent = 0
     @State private var isDragging = false
+    @Environment(\.self) private var environment
 
     private var fraction: Double {
         let span = Double(range.upperBound - range.lowerBound)
@@ -19,50 +20,56 @@ struct LuminousSlider: View {
         return min(max(Double(value - range.lowerBound) / span, 0), 1)
     }
 
+    private var fillInk: Color {
+        fillColour.isPerceptuallyLight(in: environment) ? DS.Colors.inkLight : Color.white
+    }
+
     var body: some View {
         GeometryReader { proxy in
             let width = max(proxy.size.width, 1)
-            let fillWidth = max(44, width * fraction)
+            // Always preserve at least a 1.5% colored sliver cap so accent identity stays visible even at 0%.
+            let minSliver = max(8, width * 0.015)
+            let fillWidth = max(minSliver, width * fraction)
+            let shape = RoundedRectangle(cornerRadius: DS.Radius.action, style: .continuous)
 
             ZStack(alignment: .leading) {
-                // Recessed track well
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color.black.opacity(0.32))
+                // Recessed well track (#3A3A40 dark / #E4E4E9 light)
+                shape.fill(DS.Colors.well)
 
-                // Luminous filled bar
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                // Colored active fill with subtle vertical sheen
+                Rectangle()
                     .fill(
                         LinearGradient(
-                            colors: [fillColour.mix(with: .white, by: 0.14), fillColour.opacity(0.88)],
-                            startPoint: .leading,
-                            endPoint: .trailing
+                            colors: [fillColour.mix(with: .white, by: 0.10), fillColour],
+                            startPoint: .top,
+                            endPoint: .bottom
                         )
                     )
                     .frame(width: fillWidth)
-                    .shadow(color: fillColour.opacity(isDragging ? 0.5 : 0.28), radius: isDragging ? 10 : 6)
+                    .animation(isDragging ? nil : DS.Motion.progress, value: fillWidth)
 
-                // Labels overlay (readable on both dark track & bright fill via subtle shadow)
-                HStack(spacing: 8) {
-                    Image(systemName: icon)
-                        .font(.subheadline.weight(.semibold))
-                    Text(title)
-                        .font(.subheadline.weight(.medium))
-                    Spacer()
-                    Text(valueLabel?(value) ?? "\(value)%")
-                        .font(.subheadline.weight(.semibold).monospacedDigit())
-                        .contentTransition(.numericText())
-                }
-                .foregroundStyle(.white)
-                .shadow(color: .black.opacity(0.55), radius: 3, y: 1)
-                .padding(.horizontal, 14)
+                // Base label layer over unfilled well
+                labelRow
+                    .foregroundStyle(DS.Colors.ink)
+
+                // Luminance-aware label layer clipped strictly to the active fill
+                labelRow
+                    .foregroundStyle(fillInk)
+                    .mask(alignment: .leading) {
+                        Rectangle()
+                            .frame(width: fillWidth)
+                            .animation(isDragging ? nil : DS.Motion.progress, value: fillWidth)
+                    }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .clipShape(shape)
             .overlay {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(.white.opacity(isDragging ? 0.28 : 0.1), lineWidth: 1)
+                shape.strokeBorder(
+                    isDragging ? fillColour.opacity(0.6) : DS.Colors.hair,
+                    lineWidth: 1
+                )
             }
-            .scaleEffect(isDragging ? 1.015 : 1)
-            .animation(.snappy(duration: 0.16), value: isDragging)
+            .scaleEffect(isDragging ? 1.012 : 1)
+            .animation(DS.Motion.standard, value: isDragging)
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
@@ -96,6 +103,20 @@ struct LuminousSlider: View {
             }
         }
     }
+
+    private var labelRow: some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 14, weight: .semibold))
+            Text(title)
+                .font(DS.Font.rowLabel(14))
+            Spacer()
+            Text(valueLabel?(value) ?? "\(value)%")
+                .font(DS.Font.rowMetric(13.5))
+                .contentTransition(.numericText())
+        }
+        .padding(.horizontal, 14)
+    }
 }
 
 /// Smooth blackbody white-temperature slider from 1800K Candlelight to 8500K Cool Ice.
@@ -119,31 +140,34 @@ struct KelvinSlider: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Label("White warmth", systemImage: "thermometer.sun.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.9))
+                    .font(DS.Font.rowLabel(14))
+                    .foregroundStyle(DS.Colors.ink)
                 Spacer()
                 Text("\(String(Int(kelvin.rounded())))K · \(warmthName)")
-                    .font(.caption.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .font(DS.Font.rowMetric(12.5))
+                    .foregroundStyle(DS.Colors.inkMuted)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 3)
+                    .background(DS.Colors.well, in: Capsule())
             }
 
             GeometryReader { proxy in
                 let width = max(proxy.size.width, 1)
-                let knobX = min(max(fraction * width, 16), width - 16)
+                let knobX = min(max(fraction * width, 18), width - 18)
 
                 ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    RoundedRectangle(cornerRadius: DS.Radius.action, style: .continuous)
                         .fill(LinearGradient(colors: stops, startPoint: .leading, endPoint: .trailing))
                         .overlay {
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .strokeBorder(.white.opacity(0.22), lineWidth: 1)
+                            RoundedRectangle(cornerRadius: DS.Radius.action, style: .continuous)
+                                .strokeBorder(DS.Colors.hair, lineWidth: 1)
                         }
 
                     Circle()
                         .fill(RGB(kelvin: kelvin).color)
                         .frame(width: 28, height: 28)
                         .overlay { Circle().strokeBorder(.white, lineWidth: 3) }
-                        .shadow(color: .black.opacity(0.45), radius: 5, y: 2)
+                        .shadow(color: .black.opacity(0.35), radius: 5, y: 2)
                         .position(x: knobX, y: proxy.size.height / 2)
                 }
                 .contentShape(Rectangle())
@@ -159,8 +183,8 @@ struct KelvinSlider: View {
                 )
             }
             .frame(height: 40)
-            .scaleEffect(isDragging ? 1.015 : 1)
-            .animation(.snappy(duration: 0.15), value: isDragging)
+            .scaleEffect(isDragging ? 1.012 : 1)
+            .animation(DS.Motion.standard, value: isDragging)
         }
     }
 

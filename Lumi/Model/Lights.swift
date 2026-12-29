@@ -25,11 +25,25 @@ enum Lights {
 
     // MARK: Follow the Sun (Circadian)
 
-    static var isCircadianEnabled: Bool {
-        get { UserDefaults.standard.bool(forKey: "circadianEnabled") }
+    static let showFollowSunKey = "showFollowSun"
+
+    static var isFollowSunFeatureEnabled: Bool {
+        get { (UserDefaults.standard.object(forKey: showFollowSunKey) as? Bool) ?? true }
         set {
-            UserDefaults.standard.set(newValue, forKey: "circadianEnabled")
-            if newValue {
+            UserDefaults.standard.set(newValue, forKey: showFollowSunKey)
+            if !newValue {
+                UserDefaults.standard.set(false, forKey: "circadianEnabled")
+            }
+            Task { await mac.syncConfigQuietly() }
+        }
+    }
+
+    static var isCircadianEnabled: Bool {
+        get { isFollowSunFeatureEnabled && UserDefaults.standard.bool(forKey: "circadianEnabled") }
+        set {
+            let active = isFollowSunFeatureEnabled && newValue
+            UserDefaults.standard.set(active, forKey: "circadianEnabled")
+            if active {
                 let look = CircadianLighting.reading().look
                 apply(look)
             }

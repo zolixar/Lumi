@@ -11,34 +11,34 @@ struct LookPicker: View {
     @Environment(\.self) private var environment
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: 18) {
             if showModeQuickPick, !presets.presets.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("From your modes")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                    DSEyebrow(title: "From your modes")
+                        .padding(.horizontal, 2)
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             ForEach(presets.presets) { preset in
                                 let matches = preset.look.matches(look)
                                 Button {
-                                    withAnimation(.snappy(duration: 0.16)) { look = preset.look }
+                                    withAnimation(DS.Motion.standard) { look = preset.look }
                                 } label: {
                                     HStack(spacing: 6) {
                                         Circle()
                                             .fill(preset.look.colours[0].color)
-                                            .frame(width: 10, height: 10)
-                                        Image(systemName: preset.symbol).font(.caption)
-                                        Text(preset.name).font(.subheadline.weight(.medium))
+                                            .frame(width: 9, height: 9)
+                                        Image(systemName: preset.symbol)
+                                            .font(.system(size: 11.5, weight: .semibold))
+                                        Text(preset.name)
+                                            .font(DS.Font.rowLabel(13.5))
                                     }
+                                    .foregroundStyle(matches ? DS.Colors.greenLift : DS.Colors.ink)
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 8)
-                                    .background(matches ? Color.accent.opacity(0.25) : Color.panel,
-                                                in: Capsule())
+                                    .background(matches ? DS.Colors.greenTint : DS.Colors.raised, in: Capsule())
                                     .overlay {
-                                        Capsule().strokeBorder(matches ? Color.accent : Color.panelStroke, lineWidth: 1)
+                                        Capsule().strokeBorder(matches ? DS.Colors.green : DS.Colors.hair, lineWidth: 1)
                                     }
-                                    .foregroundStyle(.white)
                                 }
                                 .buttonStyle(PressStyle())
                             }
@@ -47,13 +47,16 @@ struct LookPicker: View {
                 }
             }
 
-            HStack(spacing: 12) {
-                Picker("Light", selection: $look.mode) {
-                    Text("Colour").tag(LightState.Mode.colour)
-                    Text("Living").tag(LightState.Mode.scene)
-                    Text("Effect").tag(LightState.Mode.effect)
-                }
-                .pickerStyle(.segmented)
+            HStack(spacing: 10) {
+                DSPillSegmentedControl(
+                    options: [
+                        .init(value: LightState.Mode.colour, title: "Colour"),
+                        .init(value: LightState.Mode.scene, title: "Living"),
+                        .init(value: LightState.Mode.effect, title: "Effect"),
+                    ],
+                    selection: $look.mode,
+                    compact: true
+                )
 
                 if look.mode == .colour {
                     ColorPicker("Exact colour", selection: Binding(
@@ -61,51 +64,71 @@ struct LookPicker: View {
                         set: { look.colour = RGB($0, in: environment) }
                     ), supportsOpacity: false)
                     .labelsHidden()
+                    .padding(6)
+                    .background(DS.Colors.raised, in: Circle())
+                    .overlay(Circle().strokeBorder(DS.Colors.hair, lineWidth: 1))
                 }
             }
 
             switch look.mode {
             case .colour:
-                ColourGrid(selection: look.colour) { look.colour = $0 }
-                KelvinSlider(kelvin: $kelvin) { look.colour = $0 }
-                PercentSlider(kind: .brightness, value: $look.brightness, tint: look.colour.color)
+                VStack(spacing: 16) {
+                    ColourGrid(selection: look.colour) { look.colour = $0 }
+                    KelvinSlider(kelvin: $kelvin) { look.colour = $0 }
+                    PercentSlider(kind: .brightness, value: $look.brightness, tint: look.colour.color)
+                }
+                .panel()
 
             case .scene:
-                PercentSlider(kind: .brightness, value: $look.brightness, tint: look.scene.colours[0].color)
-                PercentSlider(kind: .speed, value: $look.effectSpeed, tint: look.scene.colours.last?.color ?? .accent)
+                VStack(spacing: 10) {
+                    PercentSlider(kind: .brightness, value: $look.brightness, tint: look.scene.colours[0].color)
+                    PercentSlider(kind: .speed, value: $look.effectSpeed, tint: look.scene.colours.last?.color ?? DS.Colors.indigo)
+                }
+                .panel()
+
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                     ForEach(AmbientScene.allCases) { scene in
                         let selected = look.scene == scene
                         Button {
-                            look.scene = scene
-                            look.colour = scene.colours[0]
+                            withAnimation(DS.Motion.standard) {
+                                look.scene = scene
+                                look.colour = scene.colours[0]
+                            }
                         } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: scene.symbol)
-                                    .foregroundStyle(scene.colours[0].color)
-                                    .font(.headline)
+                            HStack(spacing: 9) {
+                                TintedIconTile(
+                                    systemName: scene.symbol,
+                                    color: scene.colours[0].color,
+                                    size: 30,
+                                    iconSize: 14,
+                                    cornerRadius: 9
+                                )
                                 VStack(alignment: .leading, spacing: 1) {
-                                    Text(scene.name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                                    Text(scene.subtitle).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                                    Text(scene.name)
+                                        .font(DS.Font.rowLabel(13.5))
+                                        .foregroundStyle(DS.Colors.ink)
+                                        .lineLimit(1)
+                                    Text(scene.subtitle)
+                                        .font(.caption2)
+                                        .foregroundStyle(DS.Colors.inkMuted)
+                                        .lineLimit(1)
                                 }
                                 Spacer(minLength: 0)
                             }
-                            .padding(12)
-                            .background(selected ? scene.colours[0].color.opacity(0.22) : Color.panel,
-                                        in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .strokeBorder(selected ? scene.colours[0].color : Color.panelStroke, lineWidth: selected ? 1.8 : 1)
-                            }
-                            .foregroundStyle(.white)
+                            .padding(11)
+                            .topLitCard(radius: 16, highlighted: selected)
                         }
                         .buttonStyle(PressStyle())
                     }
                 }
 
             case .effect:
-                PercentSlider(kind: .brightness, value: $look.brightness, tint: look.effect.colours[0].color)
-                PercentSlider(kind: .speed, value: $look.effectSpeed)
+                VStack(spacing: 10) {
+                    PercentSlider(kind: .brightness, value: $look.brightness, tint: look.effect.colours[0].color)
+                    PercentSlider(kind: .speed, value: $look.effectSpeed, tint: DS.Colors.indigo)
+                }
+                .panel()
+
                 EffectList(selection: look.effectCode) { look.effectCode = $0.code }
             }
         }
@@ -119,20 +142,18 @@ struct LookPage: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 20) {
+            VStack(spacing: 18) {
                 LookSample(look, ledCount: 7)
                     .frame(height: 112)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .strokeBorder(.white.opacity(0.14), lineWidth: 1)
-                    }
+                    .clipShape(RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous))
+                    .liquidGlassRim(radius: DS.Radius.card, intensity: 0.75)
+
                 LookPicker(look: $look, showModeQuickPick: true)
                 TryButton(look: look)
             }
             .padding(20)
         }
-        .background(Color.skirting)
+        .background(DS.Colors.ground.ignoresSafeArea())
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -146,12 +167,8 @@ struct TryButton: View {
             Lights.apply(look)
         } label: {
             Label("Try it on the strip", systemImage: "light.strip.2")
-                .font(.subheadline.weight(.semibold))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 4)
         }
-        .buttonStyle(.bordered)
-        .tint(.accent)
+        .buttonStyle(DSRecessedButtonStyle())
         .disabled(!Lights.canChange)
     }
 }

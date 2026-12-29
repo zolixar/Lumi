@@ -1,43 +1,55 @@
 import SwiftUI
 
-/// One 5050 LED package: a square ceramic housing with a round glossy lens and soft aura when selected.
+/// One 5050 LED swatch tile: tactile recessed housing with a glossy round emitter lens and emerald selection ring.
 struct LEDChip: View {
     var colour: Color
     var isSelected = false
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         GeometryReader { proxy in
             let side = min(proxy.size.width, proxy.size.height)
+            let corner = max(6, side * 0.24)
             ZStack {
-                RoundedRectangle(cornerRadius: side * 0.16, style: .continuous)
-                    .fill(
-                        LinearGradient(colors: [Color.tape.mix(with: .white, by: 0.08), Color.tape.mix(with: .black, by: 0.06)],
-                                       startPoint: .topLeading, endPoint: .bottomTrailing)
-                    )
+                RoundedRectangle(cornerRadius: corner, style: .continuous)
+                    .fill(scheme == .dark ? DS.Colors.wellDark : DS.Colors.wellLight)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: corner, style: .continuous)
+                            .strokeBorder(DS.Colors.hair, lineWidth: 1)
+                    }
+
                 Circle()
                     .fill(
-                        RadialGradient(colors: [colour.mix(with: .white, by: 0.25), colour],
-                                       center: .init(x: 0.4, y: 0.38), startRadius: 0, endRadius: side * 0.45)
+                        RadialGradient(
+                            colors: [colour.mix(with: .white, by: 0.25), colour],
+                            center: .init(x: 0.38, y: 0.36),
+                            startRadius: 0,
+                            endRadius: side * 0.45
+                        )
                     )
-                    .padding(side * 0.11)
-                // Tiny glass highlight on lens.
+                    .padding(side * 0.14)
+
                 Ellipse()
-                    .fill(.white.opacity(0.38))
-                    .frame(width: side * 0.22, height: side * 0.13)
-                    .offset(x: -side * 0.13, y: -side * 0.15)
+                    .fill(.white.opacity(0.42))
+                    .frame(width: side * 0.22, height: side * 0.12)
+                    .offset(x: -side * 0.12, y: -side * 0.14)
+
                 Circle()
-                    .strokeBorder(.black.opacity(0.2), lineWidth: max(1, side * 0.03))
-                    .padding(side * 0.11)
+                    .strokeBorder(.black.opacity(scheme == .dark ? 0.24 : 0.12), lineWidth: max(0.75, side * 0.025))
+                    .padding(side * 0.14)
             }
             .frame(width: side, height: side)
             .overlay {
                 if isSelected {
-                    RoundedRectangle(cornerRadius: side * 0.26, style: .continuous)
-                        .strokeBorder(.white, lineWidth: 2.5)
-                        .padding(-4.5)
+                    RoundedRectangle(cornerRadius: corner + 2.5, style: .continuous)
+                        .strokeBorder(DS.Colors.green, lineWidth: 2.2)
+                        .padding(-3)
                 }
             }
-            .shadow(color: isSelected ? colour.opacity(0.85) : .black.opacity(0.25), radius: isSelected ? side * 0.34 : 2, y: isSelected ? 0 : 1)
+            .shadow(
+                color: isSelected ? colour.opacity(scheme == .dark ? 0.65 : 0.35) : .clear,
+                radius: isSelected ? side * 0.26 : 0
+            )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }

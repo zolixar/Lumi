@@ -19,7 +19,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let popover = NSPopover()
         popover.behavior = .transient
         popover.delegate = self
-        popover.appearance = NSAppearance(named: .darkAqua)
         let content = NSHostingController(rootView: MoviePanel(movie: movie, quit: { [weak self] in self?.quit() }))
         content.sizingOptions = .preferredContentSize
         popover.contentViewController = content

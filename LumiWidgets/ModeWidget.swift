@@ -87,10 +87,14 @@ private struct BigButton<Content: View>: View {
                     Spacer(minLength: 0)
                     Image(systemName: symbol).font(.title2).padding(.bottom, 5)
                     Text(problem ?? name)
-                        .font(.system(size: problem == nil ? 25 : 17, weight: .semibold).width(.condensed))
+                        .font(DS.Font.screenTitle(problem == nil ? 23 : 16))
+                        .tracking(-0.5)
                         .lineLimit(2)
                         .minimumScaleFactor(0.7)
-                    Text(isOn ? "On" : "Off").font(.subheadline).opacity(problem == nil ? 1 : 0)
+                    Text(isOn ? "On" : "Off")
+                        .font(DS.Font.rowLabel(13))
+                        .foregroundStyle(isOn ? DS.Colors.greenLift : .white.opacity(0.65))
+                        .opacity(problem == nil ? 1 : 0)
                 }
                 .shadow(color: .black.opacity(0.4), radius: 4)
                 .padding(14)
@@ -103,7 +107,7 @@ private struct BigButton<Content: View>: View {
             .changesInstantly()
             .containerBackground(for: .widget) {
                 // Dimmed while off, so a glance says which it is.
-                sample.overlay(Color.skirting.opacity(isOn ? 0 : 0.5))
+                sample.overlay(DS.Colors.groundDark.opacity(isOn ? 0 : 0.55))
             }
         }
     }
