@@ -1,11 +1,12 @@
 import SwiftUI
 
-/// A board of LEDs, one per colour. Tap one, or drag across to sweep the strip through them.
+/// Every colour, in full. Tap one, or drag across to sweep the strip through them.
 struct ColourGrid: View {
     var selection: RGB?
     var onSelect: (RGB) -> Void
 
     @State private var touched: Swatch?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let spacing: CGFloat = 9
 
     var body: some View {
@@ -15,7 +16,7 @@ struct ColourGrid: View {
                     HStack(spacing: spacing) {
                         ForEach(row) { swatch in
                             LEDChip(colour: swatch.rgb.color, isSelected: selection == swatch.rgb)
-                                .scaleEffect(touched == swatch ? 1.18 : 1)
+                                .scaleEffect(touched == swatch && !reduceMotion ? 1.18 : 1)
                                 .zIndex(touched == swatch ? 1 : 0)
                                 .accessibilityElement()
                                 .accessibilityLabel(swatch.name)
@@ -31,7 +32,7 @@ struct ColourGrid: View {
                     .onChanged { pick(at: $0.location, in: proxy.size) }
                     .onEnded { _ in touched = nil }
             )
-            .animation(DS.Motion.standard, value: touched)
+            .motion(DS.Motion.press, value: touched)
         }
         .aspectRatio(CGFloat(Swatch.grid[0].count) / CGFloat(Swatch.grid.count), contentMode: .fit)
         .sensoryFeedback(.selection, trigger: touched) { _, new in new != nil }

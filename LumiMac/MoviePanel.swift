@@ -20,7 +20,6 @@ struct MoviePanel: View {
 
     @State private var tab: Tab = .lights
     @State private var triggers = MacTriggers.shared
-    @Environment(\.colorScheme) private var scheme
 
     private var strip: StripController { movie.strip }
     private var link: StripController.Link { strip.link }
@@ -55,50 +54,31 @@ struct MoviePanel: View {
             footer
         }
         .frame(width: 348)
-        .background(DS.Colors.ground)
-        .overlay {
-            if scheme == .dark {
-                // Section 11 macOS Popover Double Rim
-                RoundedRectangle(cornerRadius: DS.Radius.popover, style: .continuous)
-                    .strokeBorder(.white.opacity(0.17), lineWidth: 1)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: DS.Radius.popover - 1, style: .continuous)
-                            .strokeBorder(.white.opacity(0.08), lineWidth: 1)
-                            .padding(1)
-                    }
-                    .allowsHitTesting(false)
-            } else {
-                RoundedRectangle(cornerRadius: DS.Radius.popover, style: .continuous)
-                    .strokeBorder(.black.opacity(0.09), lineWidth: 1)
-                    .allowsHitTesting(false)
-            }
-        }
+        // No background of its own: the popover is the system's glass, and only the cards are paper.
+        .tint(DS.Colors.signal)
+        .toggleStyle(InkToggleStyle())
         .onAppear {
             if movie.isOn { tab = .movie }
         }
     }
 
-    // MARK: Section 11 Popover Header (monospace wordmark + telemetry)
+    // MARK: Header
 
     private var popoverHeader: some View {
         HStack(spacing: 6) {
             Image(systemName: movie.isOn ? "tv.fill" : "light.strip.2.fill")
-                .font(.system(size: 12.5, weight: .semibold))
-                .foregroundStyle(movie.isOn ? DS.Colors.cyan : (link == .connected ? DS.Colors.green : DS.Colors.inkMuted))
             Text("lumi")
-                .font(DS.Font.wordmark(13))
-                .tracking(-0.3)
-                .foregroundStyle(DS.Colors.ink)
             Spacer()
-            HStack(spacing: 5) {
-                Circle()
-                    .fill(statusDotColor)
-                    .frame(width: 6, height: 6)
+            HStack(spacing: 4) {
+                StatusDot(isActive: link == .connected)
                 Text(headerTelemetry)
-                    .font(.system(size: 11, weight: .medium, design: .monospaced))
-                    .foregroundStyle(DS.Colors.inkFaint)
+                    .textRole(.secondary)
+                    .monospacedDigit()
+                    .foregroundStyle(DS.Colors.inkMutedOnGlass)
             }
         }
+        .textRole(.heading)
+        .foregroundStyle(DS.Colors.ink)
         .padding(.horizontal, 14)
         .padding(.top, 12)
         .padding(.bottom, 8)
@@ -116,16 +96,7 @@ struct MoviePanel: View {
         }
     }
 
-    private var statusDotColor: Color {
-        switch link {
-        case .connected: movie.isOn ? DS.Colors.cyan : DS.Colors.green
-        case .searching: DS.Colors.amber
-        case .notFound, .bluetoothOff, .notAllowed: DS.Colors.red
-        case .disconnected: DS.Colors.inkFaint
-        }
-    }
-
-    // MARK: Always-Dark Live Wall Showcase Card
+    // MARK: The Wall
 
     private var wallHeroCard: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -133,73 +104,59 @@ struct MoviePanel: View {
             HStack(alignment: .center, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(headerTitle)
-                        .font(DS.Font.cardTitle(18))
-                        .foregroundStyle(.white)
+                        .textRole(.title)
+                        .foregroundStyle(DS.Colors.ink)
                         .lineLimit(1)
                     Text(statusSubtitle)
-                        .font(.system(size: 12, weight: .medium).monospacedDigit())
-                        .foregroundStyle(.white.opacity(0.78))
+                        .textRole(.secondary)
+                        .monospacedDigit()
+                        .foregroundStyle(DS.Colors.inkMutedOnGlass)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 4)
-                if tab == .movie || movie.isOn {
-                    MacCapsuleSwitch(
-                        isOn: Binding(get: { movie.isOn }, set: { on in
+                Group {
+                    if tab == .movie || movie.isOn {
+                        Toggle("Movie mode", isOn: Binding(get: { movie.isOn }, set: { on in
                             if on { movie.start() } else { Task { await movie.stop() } }
-                        }),
-                        label: "Movie mode"
-                    )
-                } else {
-                    MacCapsuleSwitch(
-                        isOn: Binding(get: { strip.light.isOn }, set: { on in
+                        }))
+                    } else {
+                        Toggle("Lights", isOn: Binding(get: { strip.light.isOn }, set: { on in
                             movie.applyFromMac { $0.setPower(on) }
-                        }),
-                        label: "Lights"
-                    )
+                        }))
+                    }
                 }
+                .labelsHidden()
             }
 
             if let endsAt = strip.sleepTimerEndsAt {
                 HStack(spacing: 6) {
                     Image(systemName: "moon.zzz.fill")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(DS.Colors.amber)
-                    Text("Fading off \(Text(endsAt, style: .timer))")
-                        .font(DS.Font.rowMetric(11.5))
-                        .foregroundStyle(.white)
+                    Text("Fading off \(Text(endsAt, style: .timer))").monospacedDigit()
                     Spacer()
                     Button("Cancel") { strip.cancelSleepTimer() }
                         .buttonStyle(.plain)
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .foregroundStyle(DS.Colors.amber)
+                        .fontWeight(.semibold)
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Color(hex: 0x151517, opacity: 0.72), in: Capsule())
-                .overlay(Capsule().strokeBorder(DS.Colors.amber.opacity(0.4), lineWidth: 1))
+                .textRole(.secondary, weight: .medium)
+                .foregroundStyle(DS.Colors.ink)
+                .wallChip()
             }
 
             if movie.needsPermission {
                 Button("Open System Settings") {
                     NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
                 }
-                .font(.system(size: 12, weight: .bold, design: .rounded))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(DS.Colors.green, in: Capsule())
-                .buttonStyle(.plain)
+                .buttonStyle(PrimaryButtonStyle(size: .compact))
             }
         }
-        .shadow(color: .black.opacity(0.38), radius: 5)
         .padding(.horizontal, 14)
         .padding(.bottom, 13)
         .background {
             WallView(light: displayedLight, isLive: movie.isOn ? isFollowing : (link == .connected), tapeY: 22)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .liquidGlassRim(radius: 20, intensity: 0.75)
+        .onLitWall()
+        .pictureTile()
         .padding(.horizontal, 12)
     }
 
@@ -242,13 +199,12 @@ struct MoviePanel: View {
         }
     }
 
-    // MARK: Pill Segmented Tab Bar
+    // MARK: Tab Bar
 
     private var tabBar: some View {
-        DSPillSegmentedControl(
+        SegmentedControl(
             options: Tab.allCases.map { .init(value: $0, title: $0.rawValue, icon: $0.icon) },
-            selection: $tab,
-            compact: true
+            selection: $tab
         )
         .padding(.horizontal, 12)
         .padding(.top, 10)
@@ -263,43 +219,40 @@ struct MoviePanel: View {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Label("Brightness", systemImage: "sun.max.fill")
-                            .font(DS.Font.rowLabel(12.5))
-                            .foregroundStyle(DS.Colors.inkMuted)
+                            .textRole(.row)
+                            .foregroundStyle(DS.Colors.ink)
                         Spacer()
                         Text("\(strip.light.brightness)%")
-                            .font(DS.Font.rowMetric(12.5))
-                            .foregroundStyle(DS.Colors.ink)
+                            .textRole(.body)
+                            .monospacedDigit()
+                            .foregroundStyle(DS.Colors.inkMuted)
                     }
                     Slider(value: Binding(get: { Double(strip.light.brightness) }, set: { v in
                         let pct = Int(v.rounded())
                         movie.applyFromMac { $0.setBrightness(pct) }
                     }), in: 1...100)
-                    .tint(strip.light.isOn ? strip.light.colour.color : DS.Colors.green)
+                    .tint(strip.light.isOn ? strip.light.colour.color : DS.Colors.inkMuted)
                 }
             }
 
-            // Quick Colours (Hues + Warm White + Soft White)
+            // Quick Colours (Hues + Warm White + White)
             macCard {
                 VStack(alignment: .leading, spacing: 9) {
-                    DSEyebrow(title: "Quick colours")
-                    let quickSwatches = Swatch.hues + [Swatch.warmWhite, Swatch.softWhite]
+                    GroupLabel(title: "Quick colours")
+                    let quickSwatches = Swatch.hues + [Swatch.warmWhite, Swatch.white]
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 5), spacing: 7) {
                         ForEach(quickSwatches) { swatch in
-                            let selected = !movie.isOn && strip.light.isOn && strip.light.mode == .colour && strip.light.colour == swatch.rgb
                             Button {
                                 movie.applyFromMac { $0.setColour(swatch.rgb, animated: true) }
                             } label: {
-                                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .fill(swatch.rgb.color)
-                                    .frame(height: 28)
-                                    .overlay {
-                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                            .strokeBorder(selected ? DS.Colors.green : DS.Colors.hair, lineWidth: selected ? 2.2 : 1)
-                                    }
-                                    .shadow(color: selected ? swatch.rgb.color.opacity(0.55) : .clear, radius: 5)
+                                ColourCapsule(
+                                    colour: swatch.rgb.color,
+                                    isSelected: !movie.isOn && strip.light.isOn && strip.light.mode == .colour && strip.light.colour == swatch.rgb
+                                )
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(PressStyle())
                             .help(swatch.name)
+                            .accessibilityLabel(swatch.name)
                         }
                     }
                 }
@@ -308,71 +261,28 @@ struct MoviePanel: View {
             // Synced Modes
             macCard {
                 VStack(alignment: .leading, spacing: 9) {
-                    DSEyebrow(title: "Modes")
+                    GroupLabel(title: "Modes")
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                         ForEach(movie.presets.prefix(8)) { preset in
-                            let active = !movie.isOn && strip.light.isOn && preset.look.matches(strip.light.look)
-                            Button {
+                            choice(preset.name, symbol: preset.symbol, colour: preset.look.colours[0].color,
+                                   isOn: !movie.isOn && strip.light.isOn && preset.look.matches(strip.light.look)) {
                                 movie.applyFromMac { $0.apply(preset.look) }
-                            } label: {
-                                HStack(spacing: 7) {
-                                    Circle()
-                                        .fill(preset.look.colours[0].color)
-                                        .frame(width: 9, height: 9)
-                                    Image(systemName: preset.symbol)
-                                        .font(.system(size: 11.5, weight: .semibold))
-                                        .foregroundStyle(active ? DS.Colors.greenLift : DS.Colors.inkMuted)
-                                    Text(preset.name)
-                                        .font(DS.Font.rowLabel(12.5))
-                                        .foregroundStyle(DS.Colors.ink)
-                                        .lineLimit(1)
-                                    Spacer(minLength: 0)
-                                }
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 8)
-                                .background(active ? DS.Colors.greenTint : DS.Colors.well,
-                                            in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                        .strokeBorder(active ? DS.Colors.green : DS.Colors.hair, lineWidth: 1)
-                                }
                             }
-                            .buttonStyle(.plain)
                         }
                     }
                 }
             }
 
-            // Organic Living Light Scenes
+            // Living Light Scenes
             macCard {
                 VStack(alignment: .leading, spacing: 9) {
-                    DSEyebrow(title: "Living light")
+                    GroupLabel(title: "Living light")
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                         ForEach(AmbientScene.allCases) { scene in
-                            let active = !movie.isOn && strip.light.isOn && strip.light.mode == .scene && strip.light.scene == scene
-                            Button {
+                            choice(scene.name, symbol: scene.symbol, colour: scene.colours[0].color,
+                                   isOn: !movie.isOn && strip.light.isOn && strip.light.mode == .scene && strip.light.scene == scene) {
                                 movie.applyFromMac { $0.setScene(scene) }
-                            } label: {
-                                HStack(spacing: 6) {
-                                    Image(systemName: scene.symbol)
-                                        .foregroundStyle(scene.colours[0].color)
-                                        .font(.system(size: 11.5, weight: .semibold))
-                                    Text(scene.name)
-                                        .font(DS.Font.rowLabel(12))
-                                        .foregroundStyle(DS.Colors.ink)
-                                        .lineLimit(1)
-                                    Spacer(minLength: 0)
-                                }
-                                .padding(.horizontal, 9)
-                                .padding(.vertical, 7.5)
-                                .background(active ? DS.Colors.greenTint : DS.Colors.well,
-                                            in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        .strokeBorder(active ? DS.Colors.green : DS.Colors.hair, lineWidth: 1)
-                                }
                             }
-                            .buttonStyle(.plain)
                         }
                     }
                 }
@@ -382,13 +292,11 @@ struct MoviePanel: View {
             macCard {
                 VStack(alignment: .leading, spacing: 11) {
                     HStack {
-                        DSEyebrow(title: "Sleep timer")
+                        GroupLabel(title: "Sleep timer")
                         Spacer()
                         if strip.sleepTimerEndsAt != nil {
                             Button("Cancel") { strip.cancelSleepTimer() }
-                                .buttonStyle(.plain)
-                                .font(.system(size: 11.5, weight: .bold, design: .rounded))
-                                .foregroundStyle(DS.Colors.destructive)
+                                .buttonStyle(SecondaryButtonStyle(size: .compact))
                         }
                     }
                     HStack(spacing: 7) {
@@ -396,32 +304,15 @@ struct MoviePanel: View {
                             Button("\(mins) min") {
                                 movie.applyFromMac { $0.startSleepTimer(minutes: mins) }
                             }
-                            .font(DS.Font.rowMetric(12))
-                            .foregroundStyle(DS.Colors.ink)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 7)
-                            .background(DS.Colors.well, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .strokeBorder(DS.Colors.hair, lineWidth: 1)
-                            }
-                            .buttonStyle(.plain)
+                            .buttonStyle(SecondaryButtonStyle(size: .compact, fillsWidth: true))
                         }
                     }
                     if triggers.showFollowSun {
-                        Rectangle().fill(DS.Colors.hairSoft).frame(height: 1)
+                        line
                         let reading = CircadianLighting.reading()
-                        Toggle(isOn: $triggers.circadianEnabled) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Follow the Sun")
-                                    .font(DS.Font.rowLabel(13.5))
-                                    .foregroundStyle(DS.Colors.ink)
-                                Text("\(reading.phase) · \(String(reading.kelvin))K · \(reading.brightness)%")
-                                    .font(DS.Font.rowMetric(11.5))
-                                    .foregroundStyle(DS.Colors.inkMuted)
-                            }
-                        }
-                        .toggleStyle(MacCapsuleToggleStyle())
+                        triggerToggle("Follow the Sun",
+                                      detail: "\(reading.phase) · \(String(reading.kelvin))K · \(reading.brightness)%",
+                                      isOn: $triggers.circadianEnabled)
                     }
                 }
             }
@@ -433,19 +324,7 @@ struct MoviePanel: View {
     private var movieTab: some View {
         VStack(alignment: .leading, spacing: 12) {
             if movie.isScreenDark {
-                HStack(alignment: .top, spacing: 9) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(DS.Colors.amber)
-                    Text("The screen appears completely black. Some streaming apps and browsers block screen capture (DRM). Try Firefox, Chrome, or raise Dark floor below.")
-                        .font(.caption)
-                        .foregroundStyle(DS.Colors.ink)
-                }
-                .padding(11)
-                .background(DS.Colors.amberTint, in: RoundedRectangle(cornerRadius: DS.Radius.action, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: DS.Radius.action, style: .continuous)
-                        .strokeBorder(DS.Colors.amber.opacity(0.35), lineWidth: 1)
-                }
+                WarningNote(text: "The screen appears completely black. Some streaming apps and browsers block screen capture (DRM). Try Firefox, Chrome, or raise Dark floor below.")
             }
 
             macCard {
@@ -459,57 +338,45 @@ struct MoviePanel: View {
                     }
                     row("Brightness", value: "\(movie.brightness)%") {
                         Slider(value: Binding(get: { Double(movie.brightness) }, set: { movie.brightness = Int($0.rounded()) }), in: 1...100)
-                            .tint(DS.Colors.green)
+                            .tint(DS.Colors.inkMuted)
                     }
                     row("Intensity", value: "\(movie.intensity)%") {
                         Slider(value: Binding(get: { Double(movie.intensity) }, set: { movie.intensity = Int($0.rounded()) }), in: 0...100)
-                            .tint(DS.Colors.blue)
+                            .tint(DS.Colors.inkMuted)
                     }
                     row("Dark floor", value: movie.brightnessFloor == 0 ? "Off" : "\(movie.brightnessFloor)%") {
                         Slider(value: Binding(get: { Double(movie.brightnessFloor) }, set: { movie.brightnessFloor = Int($0.rounded()) }), in: 0...25)
-                            .tint(DS.Colors.amber)
+                            .tint(DS.Colors.inkMuted)
                     }
                     row("Sampling") {
-                        Picker("Sampling", selection: $movie.samplingZone) {
-                            Text("Edges").tag(MovieMode.SamplingZone.edges)
-                            Text("Whole").tag(MovieMode.SamplingZone.fullFrame)
-                        }
-                        .pickerStyle(.segmented)
+                        SegmentedControl(options: [
+                            .init(value: MovieMode.SamplingZone.edges, title: "Edges"),
+                            .init(value: MovieMode.SamplingZone.fullFrame, title: "Whole"),
+                        ], selection: $movie.samplingZone)
                     }
                     row("Changes") {
-                        Picker("Changes", selection: $movie.reaction) {
-                            Text("Gentle").tag(MovieMode.Reaction.gentle)
-                            Text("Adaptive").tag(MovieMode.Reaction.adaptive)
-                            Text("Quick").tag(MovieMode.Reaction.quick)
-                        }
-                        .pickerStyle(.segmented)
+                        SegmentedControl(options: [
+                            .init(value: MovieMode.Reaction.gentle, title: "Gentle"),
+                            .init(value: MovieMode.Reaction.adaptive, title: "Adaptive"),
+                            .init(value: MovieMode.Reaction.quick, title: "Quick"),
+                        ], selection: $movie.reaction)
                     }
                     row("When it ends") {
-                        Picker("When it ends", selection: $movie.ending) {
-                            Text("Previous").tag(MovieMode.Ending.previous)
-                            Text("Soft white").tag(MovieMode.Ending.softWhite)
-                            Text("Off").tag(MovieMode.Ending.off)
-                        }
-                        .pickerStyle(.segmented)
+                        SegmentedControl(options: [
+                            .init(value: MovieMode.Ending.previous, title: "Previous"),
+                            .init(value: MovieMode.Ending.softWhite, title: "Soft white"),
+                            .init(value: MovieMode.Ending.off, title: "Off"),
+                        ], selection: $movie.ending)
                     }
                 }
             }
 
-            macCard(highlighted: movie.isAudioReactive) {
-                Toggle(isOn: $movie.isAudioReactive) {
-                    HStack(spacing: 10) {
-                        TintedIconTile(systemName: "waveform", color: DS.Colors.cyan, size: 30, iconSize: 13, cornerRadius: 9)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("React to system audio")
-                                .font(DS.Font.rowLabel(13.5))
-                                .foregroundStyle(DS.Colors.ink)
-                            Text("Pulses softly with music and soundtracks.")
-                                .font(.caption)
-                                .foregroundStyle(DS.Colors.inkMuted)
-                        }
-                    }
+            macCard {
+                HStack(spacing: 8) {
+                    RowIcon(systemName: "waveform")
+                    triggerToggle("React to system audio", detail: "Pulses softly with music and soundtracks.",
+                                  isOn: $movie.isAudioReactive)
                 }
-                .toggleStyle(MacCapsuleToggleStyle())
             }
         }
     }
@@ -520,23 +387,23 @@ struct MoviePanel: View {
         VStack(alignment: .leading, spacing: 12) {
             macCard {
                 VStack(alignment: .leading, spacing: 11) {
-                    DSEyebrow(title: "Smart desk triggers")
+                    GroupLabel(title: "Smart desk triggers")
                     triggerToggle("Follow Mac sleep & wake",
                                   detail: "Turns lights off on sleep/lock and restores on wake.",
                                   isOn: $triggers.followMacSleep)
-                    Rectangle().fill(DS.Colors.hairSoft).frame(height: 1)
+                    line
                     triggerToggle("Auto Movie Mode for video",
                                   detail: "Starts automatically when IINA, VLC, Infuse, or TV goes fullscreen.",
                                   isOn: $triggers.autoMovieForVideoApps)
-                    Rectangle().fill(DS.Colors.hairSoft).frame(height: 1)
+                    line
                     triggerToggle("Video call fill light",
                                   detail: "Switches to flattering neutral light whenever your camera turns on.",
                                   isOn: $triggers.cameraFillLight)
-                    Rectangle().fill(DS.Colors.hairSoft).frame(height: 1)
+                    line
                     triggerToggle("Global shortcuts",
                                   detail: "⌃⌥⌘L toggles lights · ⌃⌥⌘M toggles Movie mode.",
                                   isOn: $triggers.hotkeysEnabled)
-                    Rectangle().fill(DS.Colors.hairSoft).frame(height: 1)
+                    line
                     triggerToggle("Show Follow the Sun",
                                   detail: "Show circadian controls in the Lights tab.",
                                   isOn: $triggers.showFollowSun)
@@ -546,11 +413,12 @@ struct MoviePanel: View {
             if let next = movie.nextEvent {
                 macCard {
                     HStack(spacing: 10) {
-                        TintedIconTile(systemName: "clock.fill", color: DS.Colors.indigo, size: 30, iconSize: 13, cornerRadius: 9)
+                        RowIcon(systemName: "clock.fill")
                         VStack(alignment: .leading, spacing: 2) {
-                            DSEyebrow(title: "Next automation")
+                            GroupLabel(title: "Next automation")
                             Text("\(next.look == nil ? "Lights off" : "Lights on") \(next.date.formatted(.relative(presentation: .named)))")
-                                .font(DS.Font.rowMetric(13))
+                                .textRole(.row)
+                                .monospacedDigit()
                                 .foregroundStyle(DS.Colors.ink)
                         }
                         Spacer()
@@ -560,88 +428,114 @@ struct MoviePanel: View {
 
             macCard {
                 VStack(alignment: .leading, spacing: 10) {
-                    Toggle(isOn: Binding(get: { movie.opensAtLogin }, set: { movie.setOpensAtLogin($0) })) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Open at login")
-                                .font(DS.Font.rowLabel(13.5))
-                                .foregroundStyle(DS.Colors.ink)
-                            Text("Keeps Siri, Wi-Fi relay & schedules ready.")
-                                .font(.caption)
-                                .foregroundStyle(DS.Colors.inkMuted)
-                        }
+                    triggerToggle("Open at login", detail: "Keeps Siri, Wi-Fi relay & schedules ready.",
+                                  isOn: Binding(get: { movie.opensAtLogin }, set: { movie.setOpensAtLogin($0) }))
+
+                    line
+                    HStack {
+                        Text("Accent colour")
+                            .textRole(.row)
+                            .foregroundStyle(DS.Colors.ink)
+                        Spacer(minLength: 12)
+                        AccentPicker().frame(width: 190)
                     }
-                    .toggleStyle(MacCapsuleToggleStyle())
 
                     if movie.hasApprovedPhone {
-                        Rectangle().fill(DS.Colors.hairSoft).frame(height: 1)
+                        line
                         Button("Forget paired iPhone") { movie.forgetPhones() }
-                            .font(.system(size: 12.5, weight: .semibold, design: .rounded))
-                            .foregroundStyle(DS.Colors.destructive)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 7)
-                            .background(DS.Colors.redTint, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            .buttonStyle(.plain)
+                            .buttonStyle(SecondaryButtonStyle(size: .compact, fillsWidth: true, isDestructive: true))
                     }
                 }
             }
         }
     }
 
-    // MARK: Section 11 Popover Footer
+    // MARK: Footer
 
     private var footer: some View {
         HStack {
             Text("⌃⌥⌘L lights · ⌃⌥⌘M movie")
-                .font(.system(size: 10.5, design: .monospaced))
-                .foregroundStyle(DS.Colors.inkFaint.opacity(0.75))
             Spacer()
-            Button("quit", action: quit)
-                .font(.system(size: 11, weight: .medium, design: .rounded))
-                .foregroundStyle(DS.Colors.inkFaint)
+            Button("Quit", action: quit)
+                .fontWeight(.medium)
                 .buttonStyle(.plain)
         }
+        .textRole(.secondary)
+        .foregroundStyle(DS.Colors.inkMutedOnGlass)
         .padding(.horizontal, 14)
-        .padding(.top, 2)
+        .padding(.top, 8)
         .padding(.bottom, 12)
     }
 
     // MARK: Helpers
 
-    private func macCard<Content: View>(highlighted: Bool = false, @ViewBuilder content: () -> Content) -> some View {
+    private func macCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         content()
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(13)
-            .topLitCard(radius: 18, highlighted: highlighted)
+            .paperCard()
+    }
+
+    private var line: some View { Rectangle().fill(DS.Colors.hairline).frame(height: 0.5) }
+
+    private func choice(_ name: String, symbol: String, colour: Color, isOn: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                LightDot(colour: colour)
+                Image(systemName: symbol).foregroundStyle(DS.Colors.inkMuted).accessibilityHidden(true)
+                Text(name).lineLimit(1).minimumScaleFactor(0.8)
+            }
+        }
+        .buttonStyle(ChoiceButtonStyle(isChosen: isOn, fillsWidth: true))
     }
 
     private func triggerToggle(_ title: String, detail: String, isOn: Binding<Bool>) -> some View {
         Toggle(isOn: isOn) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(DS.Font.rowLabel(13.5))
+                    .textRole(.row)
                     .foregroundStyle(DS.Colors.ink)
                 Text(detail)
-                    .font(.caption)
+                    .textRole(.secondary)
+                    .monospacedDigit()
                     .foregroundStyle(DS.Colors.inkMuted)
             }
         }
-        .toggleStyle(MacCapsuleToggleStyle())
     }
 
     private func row(_ title: String, value: String? = nil, @ViewBuilder control: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack {
                 Text(title)
-                    .font(DS.Font.rowLabel(12.5))
-                    .foregroundStyle(DS.Colors.inkMuted)
+                    .textRole(.row)
+                    .foregroundStyle(DS.Colors.ink)
                 Spacer()
                 if let value {
                     Text(value)
-                        .font(DS.Font.rowMetric(12.5))
-                        .foregroundStyle(DS.Colors.ink)
+                        .textRole(.body)
+                        .monospacedDigit()
+                        .foregroundStyle(DS.Colors.inkMuted)
                 }
             }
             control().labelsHidden().frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+}
+
+/// A quick colour, in full. The chosen one draws back inside a ring of ink.
+private struct ColourCapsule: View {
+    var colour: Color
+    var isSelected: Bool
+    @Environment(\.self) private var environment
+
+    var body: some View {
+        Capsule()
+            .fill(colour)
+            .overlay(Capsule().strokeBorder(colour.outline(on: DS.Colors.paper, in: environment)))
+            .padding(isSelected ? 4 : 0)
+            .overlay(Capsule().strokeBorder(DS.Colors.ink, lineWidth: 2).opacity(isSelected ? 1 : 0))
+            .frame(height: 28)
+            .contentShape(Capsule())
+            .motion(DS.Motion.press, value: isSelected)
     }
 }

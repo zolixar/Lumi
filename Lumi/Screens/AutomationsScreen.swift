@@ -12,11 +12,11 @@ struct AutomationsScreen: View {
 
     var body: some View {
         RoomScreen(title: "Automations") {
-            DSCircleIconButton(systemName: "plus", accessibilityLabel: "New automation") {
+            CircleIconButton(systemName: "plus", accessibilityLabel: "New automation") {
                 creating = Automation()
             }
             .disabled(store.automations.count >= AutomationStore.limit)
-            .opacity(store.automations.count >= AutomationStore.limit ? 0.45 : 1)
+            .opacity(store.automations.count >= AutomationStore.limit ? 0.6 : 1)
         } content: {
             ScrollView {
                 VStack(spacing: 14) {
@@ -48,85 +48,61 @@ struct AutomationsScreen: View {
         let sunsetMins = location.flatMap { SolarTime.sunset(on: .now, latitude: $0.latitude, longitude: $0.longitude) } ?? 19 * 60
 
         return VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .center, spacing: 12) {
-                TintedIconTile(
-                    systemName: "sun.horizon.fill",
-                    color: circadianOn ? DS.Colors.green : DS.Colors.amber,
-                    size: 36,
-                    iconSize: 17,
-                    cornerRadius: DS.Radius.iconTile
-                )
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Follow the Sun")
-                        .font(DS.Font.cardTitle(16))
-                        .foregroundStyle(DS.Colors.ink)
-                    Text("\(reading.phase) · \(String(reading.kelvin))K · \(reading.brightness)%")
-                        .font(DS.Font.rowMetric(12.5))
-                        .foregroundStyle(DS.Colors.inkMuted)
-                }
-                Spacer(minLength: 4)
-                Toggle("Follow the Sun", isOn: Binding(get: { circadianOn }, set: { on in
-                    withAnimation(DS.Motion.standard) {
-                        circadianOn = on
-                        Lights.isCircadianEnabled = on
+            Toggle(isOn: Binding(get: { circadianOn }, set: { on in
+                circadianOn = on
+                Lights.isCircadianEnabled = on
+            })) {
+                HStack(alignment: .center, spacing: 12) {
+                    RowIcon(systemName: "sun.horizon.fill")
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Follow the Sun")
+                            .textRole(.heading)
+                            .foregroundStyle(DS.Colors.ink)
+                        Text("\(reading.phase) · \(String(reading.kelvin))K · \(reading.brightness)%")
+                            .textRole(.caption)
+                            .monospacedDigit()
+                            .foregroundStyle(DS.Colors.inkMuted)
                     }
-                }))
-                .labelsHidden()
-                .tint(DS.Colors.iosGreen)
+                }
             }
 
-            // Always-dark recessed showcase well so the glowing Kelvin arc pops in both Light and Dark modes.
+            // On the dark wall, because the warmth of daylight would vanish on paper.
             SunArcView(sunriseMinutes: sunriseMins, sunsetMinutes: sunsetMins, tone: reading.look.colour.color)
                 .frame(height: 54)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
-                .background(
-                    DS.Colors.showcaseGradient,
-                    in: RoundedRectangle(cornerRadius: DS.Radius.action, style: .continuous)
-                )
-                .overlay {
-                    RoundedRectangle(cornerRadius: DS.Radius.action, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.07), lineWidth: 1)
-                }
+                .background(DS.Wall.top)
+                .pictureTile(radius: DS.Radius.row)
 
             HStack {
                 Text("\(location?.name ?? "Default sun times") · ↑ \(Automation.time(sunriseMins))  ↓ \(Automation.time(sunsetMins))")
-                    .font(DS.Font.rowMetric(12))
-                    .foregroundStyle(DS.Colors.inkFaint)
+                    .textRole(.caption)
+                    .monospacedDigit()
+                    .foregroundStyle(DS.Colors.inkMuted)
                 Spacer()
                 Button(location == nil ? "Set city" : "Change") { showsLocation = true }
-                    .font(.system(size: 12.5, weight: .semibold, design: .rounded))
-                    .foregroundStyle(DS.Colors.ink)
-                    .padding(.horizontal, 11)
-                    .padding(.vertical, 5)
-                    .background(DS.Colors.well, in: Capsule())
-                    .overlay(Capsule().strokeBorder(DS.Colors.hair, lineWidth: 1))
-                    .buttonStyle(PressStyle())
+                    .buttonStyle(SecondaryButtonStyle(size: .compact))
             }
         }
-        .panel(highlighted: circadianOn)
+        .panel()
     }
 
-    // MARK: Automation Rule Card (Section 9.2 Blueprint)
+    // MARK: Automation Card
 
     private func automationCard(_ automation: Automation) -> some View {
         VStack(alignment: .leading, spacing: 11) {
-            // Row 1: Icon + Title + Toggle (full horizontal breathing room, zero title truncation)
             HStack(alignment: .center, spacing: 11) {
-                TintedIconTile(
-                    systemName: automation.startAnchor == .sunrise ? "sunrise.fill"
-                        : automation.startAnchor == .sunset ? "sunset.fill"
-                        : "clock.fill",
-                    color: automation.startLook.colours[0].color,
-                    size: 34,
-                    iconSize: 15,
-                    cornerRadius: DS.Radius.iconTile
-                )
-
-                Text(automation.title)
-                    .font(DS.Font.cardTitle(16))
-                    .foregroundStyle(DS.Colors.ink)
-                    .lineLimit(1)
+                HStack(spacing: 11) {
+                    RowIcon(
+                        systemName: automation.startAnchor == .sunrise ? "sunrise.fill"
+                            : automation.startAnchor == .sunset ? "sunset.fill"
+                            : "clock.fill"
+                    )
+                    Text(automation.title)
+                        .textRole(.heading)
+                        .foregroundStyle(DS.Colors.ink)
+                }
+                .opacity(automation.isEnabled ? 1 : 0.6)
 
                 Spacer(minLength: 8)
 
@@ -136,94 +112,81 @@ struct AutomationsScreen: View {
                     store.save(changed)
                 }))
                 .labelsHidden()
-                .tint(DS.Colors.iosGreen)
             }
-            .opacity(automation.isEnabled ? 1 : 0.52)
 
-            // Row 2: Full-width hero time + resolved clock + compact single-line fade pill
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(automation.startHeadline)
-                    .font(DS.Font.metric(29))
-                    .tracking(-0.8)
+                    .textRole(.figure)
                     .foregroundStyle(DS.Colors.ink)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.75)
+                    .minimumScaleFactor(0.6)
 
                 if let sub = automation.startSublabel {
                     Text("(\(sub))")
-                        .font(DS.Font.rowMetric(13))
-                        .foregroundStyle(DS.Colors.inkFaint)
+                        .textRole(.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(DS.Colors.inkMuted)
                 }
 
                 Spacer(minLength: 4)
 
                 if automation.fadeMinutes > 0 {
-                    DSPillBadge(text: "\(automation.fadeMinutes)M FADE", tone: .neutral)
+                    Chip(text: "\(automation.fadeMinutes) min fade")
                 }
             }
-            .opacity(automation.isEnabled ? 1 : 0.52)
+            .opacity(automation.isEnabled ? 1 : 0.6)
 
             VStack(alignment: .leading, spacing: 6) {
                 Text("\(automation.startLook.name). \(automation.endingText).")
-                    .font(.system(size: 13.5))
+                    .textRole(.secondary)
                     .foregroundStyle(DS.Colors.inkMuted)
                     .multilineTextAlignment(.leading)
 
                 HStack {
                     Text(automation.daysText)
-                        .font(DS.Font.rowMetric(12.5))
-                        .foregroundStyle(DS.Colors.inkFaint)
+                        .textRole(.secondary)
+                        .foregroundStyle(DS.Colors.inkMuted)
                     Spacer()
                     if automation.isCurrentlySkipped {
                         Button("Resume") {
                             store.clearSkip(for: automation.id)
                             WidgetBridge.publish()
                         }
-                        .font(.system(size: 12, weight: .bold, design: .rounded))
-                        .foregroundStyle(DS.Colors.greenLift)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(DS.Colors.greenTint, in: Capsule())
-                        .buttonStyle(PressStyle())
+                        .buttonStyle(SecondaryButtonStyle(size: .compact))
                     } else if automation.isEnabled {
                         Button("Skip next") {
                             store.skipNext(for: automation.id)
                             WidgetBridge.publish()
                         }
-                        .font(.system(size: 12, weight: .semibold, design: .rounded))
-                        .foregroundStyle(DS.Colors.inkMuted)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(DS.Colors.well, in: Capsule())
-                        .buttonStyle(PressStyle())
+                        .buttonStyle(SecondaryButtonStyle(size: .compact))
                     }
                 }
             }
-            .opacity(automation.isEnabled ? 1 : 0.52)
+            .opacity(automation.isEnabled ? 1 : 0.6)
 
             DayBar(automation: automation)
         }
         .panel()
-        .contentShape(RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: DS.Radius.panel, style: .continuous))
         .onTapGesture { editing = automation }
     }
 
     private var empty: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
-                TintedIconTile(systemName: "clock.badge.plus", color: DS.Colors.indigo, size: 38, iconSize: 18)
+                RowIcon(systemName: "clock.badge.plus")
                 VStack(alignment: .leading, spacing: 2) {
                     Text("No schedules yet")
-                        .font(DS.Font.cardTitle(16))
+                        .textRole(.heading)
                         .foregroundStyle(DS.Colors.ink)
                     Text("Automate your lights by clock time, sunrise, or sunset — with optional gradual fades.")
-                        .font(.subheadline)
+                        .textRole(.secondary)
                         .foregroundStyle(DS.Colors.inkMuted)
                 }
             }
             DayBar(automation: Automation())
             Button("Add a time") { creating = Automation() }
-                .buttonStyle(DSPrimaryButtonStyle())
+                .buttonStyle(PrimaryButtonStyle(fillsWidth: true))
         }
         .panel()
     }
@@ -234,18 +197,13 @@ struct AutomationsScreen: View {
         let isSynced = mac.isPaired && mac.hasLatestAutomations
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 11) {
-                TintedIconTile(
-                    systemName: isSynced ? "checkmark.circle.fill" : "desktopcomputer",
-                    color: isSynced ? DS.Colors.green : DS.Colors.cyan,
-                    size: 34,
-                    iconSize: 16
-                )
+                RowIcon(systemName: isSynced ? "checkmark.circle.fill" : "desktopcomputer")
                 VStack(alignment: .leading, spacing: 2) {
                     Text(macTitle)
-                        .font(DS.Font.cardTitle(15.5))
+                        .textRole(.heading)
                         .foregroundStyle(DS.Colors.ink)
                     Text(macDetail)
-                        .font(.subheadline)
+                        .textRole(.secondary)
                         .foregroundStyle(DS.Colors.inkMuted)
                 }
             }
@@ -254,29 +212,30 @@ struct AutomationsScreen: View {
                 Button(mac.isPaired ? "Send to your Mac" : "Connect your Mac") {
                     mac.attempt { try await mac.syncAutomations(patient: true) }
                 }
-                .buttonStyle(DSRecessedButtonStyle())
+                .buttonStyle(SecondaryButtonStyle(fillsWidth: true))
                 .disabled(mac.isWorking)
             }
 
             Rectangle()
-                .fill(DS.Colors.hairSoft)
-                .frame(height: 1)
+                .fill(DS.Colors.hairline)
+                .frame(height: 0.5)
 
             Button { showsShortcuts = true } label: {
                 HStack {
                     Text("Run them when your Mac is off")
-                        .font(DS.Font.rowLabel(14))
+                        .textRole(.row)
                         .foregroundStyle(DS.Colors.ink)
                     Spacer()
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(DS.Colors.inkFaint)
+                        .font(.system(.footnote, weight: .semibold))
+                        .foregroundStyle(DS.Colors.inkMuted)
                 }
                 .padding(.vertical, 2)
+                .contentShape(Rectangle().inset(by: -12))
             }
             .buttonStyle(.plain)
         }
-        .panel(highlighted: isSynced)
+        .panel()
     }
 
     private var macTitle: String {
@@ -293,7 +252,7 @@ struct AutomationsScreen: View {
     }
 }
 
-/// Delicate custom sun-arc diagram illustrating the circadian daylight curve and current sun position.
+/// The warmth of daylight from midnight to midnight, and where the sun is now.
 private struct SunArcView: View {
     var sunriseMinutes: Int
     var sunsetMinutes: Int
@@ -306,13 +265,13 @@ private struct SunArcView: View {
 
     var body: some View {
         Canvas { context, size in
-            let horizonY = size.height * 0.64
-            let amplitude = size.height * 0.42
+            let horizonY = size.height * 0.54
+            let amplitude = size.height * 0.36
 
             var horizon = Path()
             horizon.move(to: CGPoint(x: 0, y: horizonY))
             horizon.addLine(to: CGPoint(x: size.width, y: horizonY))
-            context.stroke(horizon, with: .color(.white.opacity(0.14)), style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
+            context.stroke(horizon, with: .color(DS.Wall.gleam.opacity(0.3)), style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
 
             let midFraction = CGFloat(sunriseMinutes + sunsetMinutes) / (2.0 * 24.0 * 60.0)
             func yAt(_ xFrac: CGFloat) -> CGFloat {
@@ -340,14 +299,9 @@ private struct SunArcView: View {
             ), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
 
             let sunPt = CGPoint(x: nowFraction * size.width, y: yAt(nowFraction))
-            let halo = CGRect(x: sunPt.x - 11, y: sunPt.y - 11, width: 22, height: 22)
-            context.fill(Path(ellipseIn: halo), with: .radialGradient(
-                Gradient(colors: [tone.opacity(0.8), tone.opacity(0)]),
-                center: sunPt, startRadius: 0, endRadius: 11
-            ))
             let dot = CGRect(x: sunPt.x - 4.5, y: sunPt.y - 4.5, width: 9, height: 9)
             context.fill(Path(ellipseIn: dot), with: .color(tone))
-            context.stroke(Path(ellipseIn: dot), with: .color(.white), lineWidth: 1.5)
+            context.stroke(Path(ellipseIn: dot), with: .color(DS.Wall.gleam), lineWidth: 1.5)
         }
         .accessibilityHidden(true)
     }
@@ -370,9 +324,9 @@ private struct ShortcutsHelpView: View {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(steps.enumerated()), id: \.offset) { index, item in
                             HStack(spacing: 12) {
-                                TintedIconTile(systemName: item.0, color: DS.Colors.indigo, size: 30, iconSize: 15, cornerRadius: 9)
+                                RowIcon(systemName: item.0)
                                 Text(item.1)
-                                    .font(.system(size: 14.5, weight: .medium))
+                                    .textRole(.body)
                                     .foregroundStyle(DS.Colors.ink)
                                 Spacer(minLength: 0)
                             }
@@ -380,28 +334,25 @@ private struct ShortcutsHelpView: View {
                             .padding(.vertical, 13)
 
                             if index < steps.count - 1 {
-                                Rectangle()
-                                    .fill(DS.Colors.hairSoft)
-                                    .frame(height: 1)
-                                    .padding(.leading, 58)
+                                RowDivider(isIndented: true)
                             }
                         }
                     }
-                    .topLitCard(radius: DS.Radius.card)
+                    .paperCard(radius: DS.Radius.list)
 
                     Text("At each time, Lumi sets the lights to whatever your automations call for. Your iPhone needs to be near the strip.")
-                        .font(.caption)
-                        .foregroundStyle(DS.Colors.inkFaint)
+                        .textRole(.caption)
+                        .foregroundStyle(DS.Colors.inkMuted)
                         .padding(.horizontal, 4)
 
                     Button("Open Shortcuts") {
                         if let url = URL(string: "shortcuts://") { UIApplication.shared.open(url) }
                     }
-                    .buttonStyle(DSPrimaryButtonStyle())
+                    .buttonStyle(PrimaryButtonStyle(fillsWidth: true))
                 }
                 .padding(20)
             }
-            .background(DS.Colors.ground.ignoresSafeArea())
+            .onCanvas()
             .navigationTitle("Without your Mac")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

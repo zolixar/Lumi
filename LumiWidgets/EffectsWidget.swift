@@ -54,7 +54,7 @@ private struct EffectsWidgetView: View {
         VStack(spacing: 9) {
             if let problem = entry.status.problem {
                 Label(problem, systemImage: "exclamationmark.triangle.fill")
-                    .font(.subheadline.weight(.medium))
+                    .textRole(.secondary, weight: .medium)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             ForEach(Array(stride(from: 0, to: entry.effects.count, by: 2)), id: \.self) { row in
@@ -68,10 +68,10 @@ private struct EffectsWidgetView: View {
             }
         }
         .buttonStyle(SteadyStyle())
-        .foregroundStyle(.white)
+        .foregroundStyle(DS.Colors.ink)
         .padding(13)
         .changesInstantly()
-        .containerBackground(DS.Colors.groundDark, for: .widget)
+        .containerBackground(DS.Colors.paper, for: .widget)
     }
 
     private func sample(_ effect: StripEffect) -> LookSample {

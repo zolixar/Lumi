@@ -22,6 +22,11 @@ struct Snapshot: Codable, Equatable, Sendable {
     private static var defaults: UserDefaults? { LumiConfiguration.sharedDefaults }
 
     static func load() -> Snapshot {
+        AccentSetting.shared.refresh()
+        return stored
+    }
+
+    private static var stored: Snapshot {
         defaults?.data(forKey: key).flatMap { try? JSONDecoder().decode(Snapshot.self, from: $0) } ?? Snapshot()
     }
 

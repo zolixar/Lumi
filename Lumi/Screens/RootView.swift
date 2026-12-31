@@ -38,11 +38,11 @@ struct RootView: View {
 
     var body: some View {
         TabView(selection: $screen) {
-            Tab("Home", systemImage: "house.fill", value: .home) { HomeScreen(screen: $screen) }
-            Tab("Modes", systemImage: "square.grid.2x2.fill", value: .modes) { ModesScreen() }
-            Tab("Effects", systemImage: "sparkles", value: .effects) { EffectsScreen() }
-            Tab("Automations", systemImage: "clock.fill", value: .automations) { AutomationsScreen() }
-            Tab("Settings", systemImage: "gearshape.fill", value: .settings) { SettingsScreen() }
+            Tab(value: .home) { HomeScreen(screen: $screen) } label: { label("Home", "house", .home) }
+            Tab(value: .modes) { ModesScreen() } label: { label("Modes", "square.grid.2x2", .modes) }
+            Tab(value: .effects) { EffectsScreen() } label: { Label("Effects", systemImage: "sparkles") }
+            Tab(value: .automations) { AutomationsScreen() } label: { label("Automations", "clock", .automations) }
+            Tab(value: .settings) { SettingsScreen() } label: { label("Settings", "gearshape", .settings) }
         }
         // From widgets and Shortcuts. iOS hands widget links straight to the app, so they need no registered scheme.
         .onOpenURL { url in
@@ -55,12 +55,18 @@ struct RootView: View {
             default: break
             }
         }
-        .tint(DS.Colors.green)
+        .tint(DS.Colors.signal)
+        .toggleStyle(InkToggleStyle())
         .preferredColorScheme(effectiveColorScheme)
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .alert("Your Mac", isPresented: Binding(get: { mac.problem != nil }, set: { if !$0 { mac.problem = nil } }),
                presenting: mac.problem) { _ in
             Button("OK") {}
         } message: { Text($0.localizedStringResource) }
+    }
+
+    /// Only the chosen tab's icon is filled. The system would fill them all.
+    private func label(_ title: String, _ symbol: String, _ tab: Screen) -> some View {
+        Label(title, systemImage: symbol)
+            .environment(\.symbolVariants, screen == tab ? .fill : .none)
     }
 }

@@ -48,7 +48,7 @@ private struct ModesWidgetView: View {
         VStack(spacing: 9) {
             if let problem = entry.problem {
                 Label(problem, systemImage: "exclamationmark.triangle.fill")
-                    .font(.subheadline.weight(.medium))
+                    .textRole(.secondary, weight: .medium)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             if family == .systemLarge {
@@ -68,9 +68,9 @@ private struct ModesWidgetView: View {
             }
         }
         .buttonStyle(.plain)
-        .foregroundStyle(.white)
+        .foregroundStyle(DS.Colors.ink)
         .padding(13)
         .changesInstantly()
-        .containerBackground(DS.Colors.groundDark, for: .widget)
+        .containerBackground(DS.Colors.paper, for: .widget)
     }
 }

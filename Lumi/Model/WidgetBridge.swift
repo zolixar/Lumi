@@ -30,6 +30,9 @@ enum WidgetBridge {
         }
     }
 
+    /// The widgets show the accent too, and it isn't part of the snapshot.
+    static func redraw() { WidgetCenter.shared.reloadAllTimelines() }
+
     /// Call directly at the end of a background action, because iOS may suspend the app right after.
     static func publish(problem: String? = nil) {
         pending?.cancel()

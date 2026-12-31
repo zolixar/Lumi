@@ -32,18 +32,19 @@ private struct BrightnessWidgetView: View {
                 Spacer(minLength: 0)
                 if let problem = entry.problem {
                     Text(problem)
-                        .font(DS.Font.cardTitle(16))
+                        .textRole(.heading)
                 } else {
                     Text(entry.snapshot.brightnessText)
-                        .font(DS.Font.metric(34))
-                        .tracking(-0.8)
+                        .textRole(.hero)
+                        .monospacedDigit()
+                        .widgetAccentable()
                 }
                 LevelRamp(snapshot: entry.snapshot).frame(height: 52)
             }
-            .shadow(color: .black.opacity(0.3), radius: 4)
-            .foregroundStyle(.white)
+            .foregroundStyle(DS.Colors.ink)
             .padding(14)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .onLitWall()
             .changesInstantly()
             .containerBackground(for: .widget) { entry.snapshot.sample(ledCount: 3) }
         }

@@ -9,7 +9,7 @@ struct LightsControl: ControlWidget {
             ControlWidgetToggle("Lights", isOn: isOn, action: SetLightsIntent()) { isOn in
                 Label(isOn ? "On" : "Off", systemImage: isOn ? "light.strip.2.fill" : "light.strip.2")
             }
-            .tint(.accent)
+            .tint(DS.Colors.onControlCentre)
         }
         .displayName("Lights")
         .description("Switch your LED strip on or off.")
@@ -27,7 +27,7 @@ struct MovieControl: ControlWidget {
             ControlWidgetToggle("Movie mode", isOn: isOn, action: SetMovieIntent()) { isOn in
                 Label(isOn ? "On" : "Off", systemImage: isOn ? "tv.fill" : "tv")
             }
-            .tint(.accent)
+            .tint(DS.Colors.onControlCentre)
         }
         .displayName("Movie mode")
         .description("Make your lights follow the picture on your Mac.")
@@ -45,7 +45,7 @@ struct SleepTimerControl: ControlWidget {
             ControlWidgetToggle("Sleep 30m", isOn: active, action: ToggleWidgetSleepTimerIntent()) { isOn in
                 Label(isOn ? "Timer on" : "Sleep 30m", systemImage: isOn ? "moon.zzz.fill" : "moon.zzz")
             }
-            .tint(.accent)
+            .tint(DS.Colors.onControlCentre)
         }
         .displayName("Sleep timer (30 min)")
         .description("Gently fade your LED strip off in 30 minutes.")

@@ -1,14 +1,5 @@
 import SwiftUI
 
-extension Color {
-    /// Raised card surface (#2B2B30 dark / #FFFFFF light).
-    static let panel = DS.Colors.raised
-    /// Subtle 1px hairline border.
-    static let panelStroke = DS.Colors.hair
-    /// Brand semantic green reserved for active/earned/primary actions (#22C55E).
-    static let accent = DS.Colors.green
-}
-
 /// A small patch of wall lit by a look: what a mode will do to the room.
 struct LookSample: View {
     var colours: [RGB]
@@ -16,6 +7,8 @@ struct LookSample: View {
     var ledCount = 3
     /// Thinner tape, for small widget tiles.
     var isCompact = false
+    /// Darkens the lower part, so white words on it can be read over any light.
+    var isLabelled = true
 
     /// The wall with the strip off.
     static func off(ledCount: Int) -> LookSample {
@@ -40,7 +33,7 @@ struct LookSample: View {
         Canvas { context, size in
             let pitch = size.width / CGFloat(ledCount), scale: CGFloat = isCompact ? 0.72 : 1, y = 16 * scale
             context.fill(Path(CGRect(origin: .zero, size: size)), with: .linearGradient(
-                Gradient(colors: [DS.Colors.showcaseTop, DS.Colors.showcaseBottom]),
+                Gradient(colors: [DS.Wall.top, DS.Wall.bottom]),
                 startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)
             ))
 
@@ -53,31 +46,36 @@ struct LookSample: View {
                     let radius = max(size.height * 1.15, pitch * 1.25)
                     glow.fill(Path(ellipseIn: CGRect(x: centre.x - radius, y: centre.y - radius, width: radius * 2, height: radius * 2)),
                               with: .radialGradient(Gradient(stops: [
-                                  .init(color: colour.mix(with: .white, by: 0.12).opacity(0.75 * brightness), location: 0),
+                                  .init(color: colour.mix(with: DS.Wall.gleam, by: 0.12).opacity(0.75 * brightness), location: 0),
                                   .init(color: colour.opacity(0.32 * brightness), location: 0.44),
                                   .init(color: colour.opacity(0), location: 1),
                               ]), center: centre, startRadius: 0, endRadius: radius))
                 }
             }
 
-            // Subtle dark bottom scrim so mode labels always pop crisply.
-            context.fill(Path(CGRect(x: 0, y: size.height * 0.45, width: size.width, height: size.height * 0.55)),
-                         with: .linearGradient(Gradient(colors: [.clear, .black.opacity(0.36)]),
-                                               startPoint: CGPoint(x: 0, y: size.height * 0.45),
-                                               endPoint: CGPoint(x: 0, y: size.height)))
+            if isLabelled {
+                context.fill(Path(CGRect(origin: .zero, size: size)), with: .linearGradient(
+                    Gradient(stops: [
+                        .init(color: DS.Wall.shade.opacity(0), location: 0.12),
+                        .init(color: DS.Wall.shade.opacity(0.54), location: 0.44),
+                        .init(color: DS.Wall.shade.opacity(0.7), location: 1),
+                    ]),
+                    startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)
+                ))
+            }
 
             var shadowed = context
-            shadowed.addFilter(.shadow(color: .black.opacity(0.32), radius: 2, y: 1.5))
+            shadowed.addFilter(.shadow(color: DS.Wall.shade.opacity(0.32), radius: 2, y: 1.5))
             shadowed.fill(Path(CGRect(x: 0, y: y - 7 * scale, width: size.width, height: 14 * scale)),
-                          with: .color(.tape.mix(with: .black, by: brightness == 0 ? 0.3 : 0)))
+                          with: .color(DS.Wall.tape.mix(with: DS.Wall.shade, by: brightness == 0 ? 0.3 : 0)))
 
             for led in 0..<ledCount {
                 let c = colours[led % colours.count].color
                 let box = CGRect(x: (CGFloat(led) + 0.5) * pitch - 5.5 * scale, y: y - 5.5 * scale, width: 11 * scale, height: 11 * scale)
-                context.fill(Path(roundedRect: box, cornerRadius: 2.2), with: .color(.white.mix(with: .black, by: brightness == 0 ? 0.22 : 0)))
+                context.fill(Path(roundedRect: box, cornerRadius: 2.2), with: .color(DS.Wall.housing.mix(with: DS.Wall.shade, by: brightness == 0 ? 0.22 : 0)))
                 let lens = Path(ellipseIn: box.insetBy(dx: 1.1, dy: 1.1))
-                context.fill(lens, with: .color(brightness > 0 ? c.mix(with: .white, by: 0.15) : Color(white: 0.58)))
-                context.stroke(lens, with: .color(.black.opacity(0.18)), lineWidth: 0.6)
+                context.fill(lens, with: .color(brightness > 0 ? c.mix(with: DS.Wall.gleam, by: 0.15) : DS.Wall.unlitLens))
+                context.stroke(lens, with: .color(DS.Wall.shade.opacity(0.18)), lineWidth: 0.6)
             }
         }
         .accessibilityHidden(true)

@@ -5,9 +5,11 @@ struct SettingsScreen: View {
     @State private var strip = StripController.shared
     @State private var mac = MacLink.shared
     @State private var presets = PresetStore.shared
+    @State private var accent = AccentSetting.shared
     @AppStorage("appearanceMode") private var appearanceMode: AppearanceMode = .system
     @AppStorage(Lights.showFollowSunKey) private var showFollowSun = true
 
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showsSiri = false
     @State private var showsCalibration = false
     @State private var showsLocation = false
@@ -22,31 +24,20 @@ struct SettingsScreen: View {
                 VStack(alignment: .leading, spacing: 20) {
                     // Strip Section
                     settingsSection("Strip") {
-                        HStack(spacing: 12) {
-                            TintedIconTile(
-                                systemName: "light.strip.2.fill",
-                                color: strip.link == .connected ? DS.Colors.green : DS.Colors.blue,
-                                size: 34,
-                                iconSize: 15
-                            )
+                        StatusRow(icon: "light.strip.2.fill", status: stripStatusText, isActive: stripStatusText != "Offline") {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(strip.connectedStripName ?? "ELK-BLEDOM")
-                                    .font(DS.Font.rowLabel(15))
+                                    .textRole(.row)
                                     .foregroundStyle(DS.Colors.ink)
-                                    .lineLimit(1)
                                 if let rssi = strip.rssi, strip.link == .connected {
                                     Text("Signal \(rssi) dBm · \(signalLabel(rssi))")
-                                        .font(DS.Font.rowMetric(12))
+                                        .textRole(.caption)
+                                        .monospacedDigit()
                                         .foregroundStyle(DS.Colors.inkMuted)
-                                        .lineLimit(1)
+                                        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                                         .minimumScaleFactor(0.85)
                                 }
                             }
-                            Spacer(minLength: 6)
-                            DSPillBadge(
-                                text: stripStatusText.uppercased(),
-                                tone: stripStatusTone
-                            )
                         }
                         .padding(.horizontal, 16)
                         .padding(.vertical, 13)
@@ -55,40 +46,33 @@ struct SettingsScreen: View {
                             rowDivider
                             actionRow(
                                 title: "Disconnect",
-                                icon: "bolt.slash.fill",
-                                iconColor: DS.Colors.destructive,
-                                titleColor: DS.Colors.destructive
+                                icon: "bolt.slash.fill"
                             ) { strip.disconnect() }
                         } else if !mac.isMovieOn {
                             rowDivider
                             actionRow(
                                 title: "Connect",
-                                icon: "dot.radiowaves.left.and.right",
-                                iconColor: DS.Colors.green,
-                                titleColor: DS.Colors.greenLift
+                                icon: "dot.radiowaves.left.and.right"
                             ) { strip.start() }
                         }
 
                         rowDivider
                         navRow(
                             title: "Switch or find strips",
-                            icon: "magnifyingglass",
-                            iconColor: DS.Colors.blue
+                            icon: "magnifyingglass"
                         ) { showsStripPicker = true }
 
                         rowDivider
                         navRow(
                             title: "White-balance calibration",
                             value: strip.calibration.isIdentity ? "Default" : "Tuned",
-                            icon: "slider.horizontal.3",
-                            iconColor: DS.Colors.teal
+                            icon: "slider.horizontal.3"
                         ) { showsCalibration = true }
 
                         rowDivider
                         toggleRow(
                             title: "Smooth colour transitions",
                             icon: "wand.and.sparkles",
-                            iconColor: DS.Colors.purple,
                             isOn: $strip.smoothTransitions
                         )
 
@@ -96,7 +80,6 @@ struct SettingsScreen: View {
                         toggleRow(
                             title: "Swap green and blue",
                             icon: "arrow.left.arrow.right",
-                            iconColor: DS.Colors.cyan,
                             isOn: $strip.swapGreenBlue
                         )
                         .onChange(of: strip.swapGreenBlue) { _, _ in
@@ -108,19 +91,38 @@ struct SettingsScreen: View {
                     settingsSection("Appearance") {
                         VStack(alignment: .leading, spacing: 10) {
                             HStack(spacing: 12) {
-                                TintedIconTile(systemName: "circle.lefthalf.filled", color: DS.Colors.indigo, size: 32, iconSize: 15)
+                                RowIcon(systemName: "circle.lefthalf.filled")
                                 Text("Theme")
-                                    .font(DS.Font.rowLabel(14.5))
+                                    .textRole(.row)
                                     .foregroundStyle(DS.Colors.ink)
                                 Spacer()
                             }
-                            DSPillSegmentedControl(
+                            SegmentedControl(
                                 options: AppearanceMode.allCases.map { .init(value: $0, title: $0.label) },
-                                selection: $appearanceMode,
-                                compact: true
+                                selection: $appearanceMode
                             )
                         }
                         .padding(16)
+
+                        rowDivider
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 12) {
+                                RowIcon(systemName: "paintbrush.fill")
+                                Text("Accent colour")
+                                    .textRole(.row)
+                                    .foregroundStyle(DS.Colors.ink)
+                                Spacer()
+                                Text(accent.choice.name)
+                                    .textRole(.secondary)
+                                    .foregroundStyle(DS.Colors.inkMuted)
+                                    .accessibilityHidden(true)
+                            }
+                            AccentPicker()
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.top, 16)
+                        .padding(.bottom, 10)
+                        .onChange(of: accent.choice) { WidgetBridge.redraw() }
                     }
 
                     // Mac Hub Section
@@ -128,21 +130,14 @@ struct SettingsScreen: View {
                         "Mac hub & Wi-Fi relay",
                         footer: "Your Mac runs movie mode, automations, and automatically relays light commands over Wi-Fi when your iPhone is out of Bluetooth range."
                     ) {
-                        HStack(spacing: 12) {
-                            TintedIconTile(
-                                systemName: "desktopcomputer",
-                                color: mac.isPaired && mac.isReachable ? DS.Colors.green : DS.Colors.cyan,
-                                size: 32,
-                                iconSize: 15
-                            )
+                        StatusRow(
+                            icon: "desktopcomputer",
+                            status: !mac.isPaired ? "Not set up" : mac.isReachable ? "Connected" : "Offline",
+                            isActive: mac.isPaired && mac.isReachable
+                        ) {
                             Text("Lumi for Mac")
-                                .font(DS.Font.rowLabel(14.5))
+                                .textRole(.row)
                                 .foregroundStyle(DS.Colors.ink)
-                            Spacer()
-                            DSPillBadge(
-                                text: (!mac.isPaired ? "Not set up" : mac.isReachable ? "Connected" : "Offline").uppercased(),
-                                tone: !mac.isPaired ? .neutral : (mac.isReachable ? .green : .amber)
-                            )
                         }
                         .padding(.horizontal, 16)
                         .padding(.vertical, 13)
@@ -153,9 +148,7 @@ struct SettingsScreen: View {
                                 : mac.isWorking ? "Looking for your Mac"
                                 : mac.isPaired ? "Sync modes, automations & settings"
                                 : "Connect your Mac",
-                            icon: "arrow.triangle.2.circlepath",
-                            iconColor: DS.Colors.green,
-                            titleColor: mac.isWorking ? DS.Colors.inkFaint : DS.Colors.greenLift
+                            icon: "arrow.triangle.2.circlepath"
                         ) {
                             mac.attempt { try await mac.syncAutomations(patient: true) }
                         }
@@ -170,7 +163,6 @@ struct SettingsScreen: View {
                         toggleRow(
                             title: "Follow the Sun",
                             icon: "sun.horizon.fill",
-                            iconColor: DS.Colors.amber,
                             isOn: $showFollowSun
                         )
                         .onChange(of: showFollowSun) { _, enabled in
@@ -181,15 +173,13 @@ struct SettingsScreen: View {
                         navRow(
                             title: "Solar location",
                             value: SolarLocation.load()?.name ?? "Not set",
-                            icon: "location.fill",
-                            iconColor: DS.Colors.blue
+                            icon: "location.fill"
                         ) { showsLocation = true }
 
                         rowDivider
                         navRow(
                             title: "What to say to Siri",
-                            icon: "waveform.circle.fill",
-                            iconColor: DS.Colors.pink
+                            icon: "waveform.circle.fill"
                         ) { showsSiri = true }
                     }
 
@@ -197,9 +187,7 @@ struct SettingsScreen: View {
                     settingsSection("Modes & Backup") {
                         actionRow(
                             title: "Restore the original modes",
-                            icon: "arrow.counterclockwise",
-                            iconColor: DS.Colors.blue,
-                            titleColor: presets.isMissingBuiltIns ? DS.Colors.ink : DS.Colors.inkFaint
+                            icon: "arrow.counterclockwise"
                         ) { presets.restoreBuiltIns() }
                         .disabled(!presets.isMissingBuiltIns)
 
@@ -207,14 +195,12 @@ struct SettingsScreen: View {
                             rowDivider
                             ShareLink(item: url) {
                                 HStack(spacing: 12) {
-                                    TintedIconTile(systemName: "square.and.arrow.up", color: DS.Colors.teal, size: 32, iconSize: 15)
+                                    RowIcon(systemName: "square.and.arrow.up")
                                     Text("Export backup (JSON)")
-                                        .font(DS.Font.rowLabel(14.5))
+                                        .textRole(.row)
                                         .foregroundStyle(DS.Colors.ink)
                                     Spacer()
-                                    Image(systemName: "chevron.right")
-                                        .font(.system(size: 12, weight: .bold))
-                                        .foregroundStyle(DS.Colors.inkFaint)
+                                    chevron
                                 }
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 12)
@@ -226,9 +212,7 @@ struct SettingsScreen: View {
                         rowDivider
                         actionRow(
                             title: "Restore from backup",
-                            icon: "square.and.arrow.down",
-                            iconColor: DS.Colors.indigo,
-                            titleColor: DS.Colors.ink
+                            icon: "square.and.arrow.down"
                         ) { showsImporter = true }
                     }
 
@@ -236,19 +220,18 @@ struct SettingsScreen: View {
                     settingsSection("Diagnostics") {
                         navRow(
                             title: "Strip Lab & packet log",
-                            icon: "wrench.and.screwdriver.fill",
-                            iconColor: DS.Colors.slate
+                            icon: "wrench.and.screwdriver.fill"
                         ) { showsStripLab = true }
                     }
 
                     // Version Footer
                     HStack(spacing: 6) {
-                        Text("lumi")
-                            .font(DS.Font.wordmark(12))
+                        Text("lumi").fontWeight(.semibold)
                         Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
-                            .font(DS.Font.rowMetric(12))
+                            .monospacedDigit()
                     }
-                    .foregroundStyle(DS.Colors.inkFaint)
+                    .textRole(.caption)
+                    .foregroundStyle(DS.Colors.inkMuted)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
                 }
@@ -288,18 +271,18 @@ struct SettingsScreen: View {
         @ViewBuilder content: () -> Content
     ) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            DSEyebrow(title: title)
+            GroupLabel(title: title)
                 .padding(.horizontal, 4)
 
             VStack(alignment: .leading, spacing: 0) {
                 content()
             }
-            .topLitCard(radius: DS.Radius.card)
+            .paperCard(radius: DS.Radius.list)
 
             if let footer {
                 Text(footer)
-                    .font(.caption)
-                    .foregroundStyle(DS.Colors.inkFaint)
+                    .textRole(.caption)
+                    .foregroundStyle(DS.Colors.inkMuted)
                     .padding(.horizontal, 4)
             }
         }
@@ -309,28 +292,27 @@ struct SettingsScreen: View {
         title: String,
         value: String? = nil,
         icon: String,
-        iconColor: Color,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                TintedIconTile(systemName: icon, color: iconColor, size: 32, iconSize: 15)
-                Text(title)
-                    .font(DS.Font.rowLabel(14.5))
-                    .foregroundStyle(DS.Colors.ink)
-                Spacer(minLength: 8)
-                if let value {
-                    Text(value)
-                        .font(.system(size: 13.5, weight: .medium, design: .rounded))
-                        .foregroundStyle(DS.Colors.inkMuted)
+                RowIcon(systemName: icon)
+                let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 12))
+                layout {
+                    Text(title)
+                        .textRole(.row)
+                        .foregroundStyle(DS.Colors.ink)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if let value {
+                        Text(value)
+                            .textRole(.secondary)
+                            .foregroundStyle(DS.Colors.inkMuted)
+                    }
                 }
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(DS.Colors.inkFaint)
+                chevron
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .contentShape(Rectangle())
+            .settingsRow()
         }
         .buttonStyle(.plain)
     }
@@ -338,21 +320,18 @@ struct SettingsScreen: View {
     private func actionRow(
         title: String,
         icon: String,
-        iconColor: Color,
-        titleColor: Color,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                TintedIconTile(systemName: icon, color: iconColor, size: 32, iconSize: 15)
+                RowIcon(systemName: icon)
                 Text(title)
-                    .font(DS.Font.rowLabel(14.5))
-                    .foregroundStyle(titleColor)
+                    .textRole(.row)
+                    .foregroundStyle(DS.Colors.ink)
+                    .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .contentShape(Rectangle())
+            .settingsRow()
         }
         .buttonStyle(.plain)
     }
@@ -360,38 +339,31 @@ struct SettingsScreen: View {
     private func toggleRow(
         title: String,
         icon: String,
-        iconColor: Color,
         isOn: Binding<Bool>
     ) -> some View {
         HStack(spacing: 12) {
-            TintedIconTile(systemName: icon, color: iconColor, size: 32, iconSize: 15)
+            RowIcon(systemName: icon)
             Toggle(title, isOn: isOn)
-                .font(DS.Font.rowLabel(14.5))
+                .textRole(.row)
                 .foregroundStyle(DS.Colors.ink)
-                .tint(DS.Colors.iosGreen)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
+        .settingsRow()
     }
 
-    private var rowDivider: some View {
-        Rectangle()
-            .fill(DS.Colors.hairSoft)
-            .frame(height: 1)
-            .padding(.leading, 60)
+    private var chevron: some View {
+        Image(systemName: "chevron.right")
+            .font(.system(.footnote, weight: .semibold))
+            .foregroundStyle(DS.Colors.inkMuted)
+            .accessibilityHidden(true)
     }
+
+    private var rowDivider: some View { RowDivider(isIndented: true) }
 
     private var stripStatusText: String {
         if strip.link == .connected { return "Connected" }
         if mac.isMovieOn { return "On Mac" }
         if Lights.isRelayingViaMac { return "Via Mac" }
         return "Offline"
-    }
-
-    private var stripStatusTone: DSPillBadge.Tone {
-        if strip.link == .connected { return .green }
-        if mac.isMovieOn || Lights.isRelayingViaMac { return .cyan }
-        return .neutral
     }
 
     private func signalLabel(_ rssi: Int) -> String {
@@ -411,6 +383,23 @@ struct SettingsScreen: View {
     }
 }
 
+private struct SettingsRow: ViewModifier {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .frame(minHeight: 52)
+            .contentShape(Rectangle())
+            .opacity(isEnabled ? 1 : 0.6)
+    }
+}
+
+private extension View {
+    func settingsRow() -> some View { modifier(SettingsRow()) }
+}
+
 /// Multi-strip discovery sheet for choosing between multiple ELK-BLEDOM controllers.
 private struct StripPickerView: View {
     @State private var strip = StripController.shared
@@ -420,7 +409,7 @@ private struct StripPickerView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 VStack(alignment: .leading, spacing: 8) {
-                    DSEyebrow(title: "Nearby ELK-BLEDOM controllers")
+                    GroupLabel(title: "Nearby ELK-BLEDOM controllers")
                         .padding(.horizontal, 4)
 
                     VStack(alignment: .leading, spacing: 0) {
@@ -428,7 +417,7 @@ private struct StripPickerView: View {
                             HStack(spacing: 12) {
                                 if strip.isScanningAll { ProgressView() }
                                 Text(strip.isScanningAll ? "Scanning for ELK-BLEDOM strips…" : "Tap Scan to discover nearby strips.")
-                                    .font(.subheadline)
+                                    .textRole(.secondary)
                                     .foregroundStyle(DS.Colors.inkMuted)
                                 Spacer()
                             }
@@ -440,20 +429,21 @@ private struct StripPickerView: View {
                                     dismiss()
                                 } label: {
                                     HStack(spacing: 12) {
-                                        TintedIconTile(systemName: "light.strip.2.fill", color: DS.Colors.blue, size: 32, iconSize: 14)
+                                        RowIcon(systemName: "light.strip.2.fill")
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(found.name)
-                                                .font(DS.Font.rowLabel(15))
+                                                .textRole(.row)
                                                 .foregroundStyle(DS.Colors.ink)
                                             Text("\(found.rssi) dBm · \(found.id.uuidString.prefix(8))…")
-                                                .font(.system(size: 12, design: .monospaced).monospacedDigit())
-                                                .foregroundStyle(DS.Colors.inkFaint)
+                                                .textRole(.caption)
+                                                .monospacedDigit()
+                                                .foregroundStyle(DS.Colors.inkMuted)
                                         }
                                         Spacer()
                                         if strip.savedStripID == found.id {
                                             Image(systemName: "checkmark.circle.fill")
-                                                .font(.system(size: 20))
-                                                .foregroundStyle(DS.Colors.green)
+                                                .font(.system(.title3))
+                                                .foregroundStyle(DS.Colors.signal)
                                         }
                                     }
                                     .padding(.horizontal, 16)
@@ -463,37 +453,34 @@ private struct StripPickerView: View {
                                 .buttonStyle(.plain)
 
                                 if index < strip.discoveredStrips.count - 1 {
-                                    Rectangle()
-                                        .fill(DS.Colors.hairSoft)
-                                        .frame(height: 1)
-                                        .padding(.leading, 60)
+                                    RowDivider(isIndented: true)
                                 }
                             }
                         }
                     }
-                    .topLitCard(radius: DS.Radius.card)
+                    .paperCard(radius: DS.Radius.list)
 
                     Text("If you have more than one ELK-BLEDOM strip, pick which one Lumi remembers and connects to automatically.")
-                        .font(.caption)
-                        .foregroundStyle(DS.Colors.inkFaint)
+                        .textRole(.caption)
+                        .foregroundStyle(DS.Colors.inkMuted)
                         .padding(.horizontal, 4)
                 }
 
                 VStack(spacing: 10) {
                     Button(strip.isScanningAll ? "Scanning…" : "Scan again") { strip.scanForStrips() }
-                        .buttonStyle(DSRecessedButtonStyle())
+                        .buttonStyle(SecondaryButtonStyle(fillsWidth: true))
                         .disabled(strip.isScanningAll)
 
                     Button("Forget remembered strip", role: .destructive) {
                         strip.forgetStrip()
                         dismiss()
                     }
-                    .buttonStyle(DSDestructiveButtonStyle())
+                    .buttonStyle(SecondaryButtonStyle(fillsWidth: true, isDestructive: true))
                 }
             }
             .padding(20)
         }
-        .background(DS.Colors.ground.ignoresSafeArea())
+        .onCanvas()
         .navigationTitle("LED Strips")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

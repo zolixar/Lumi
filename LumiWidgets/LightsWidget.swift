@@ -31,26 +31,26 @@ private struct LightsWidgetView: View {
             HStack(alignment: .bottom, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(entry.problem ?? entry.snapshot.title)
-                        .font(DS.Font.screenTitle(entry.problem == nil ? 23 : 16))
-                        .tracking(-0.5)
+                        .textRole(entry.problem == nil ? .title : .heading)
                         .lineLimit(3)
                         .minimumScaleFactor(0.7)
                     if entry.problem == nil, entry.snapshot.light.isOn, !entry.snapshot.isMovieOn {
                         Text("\(entry.snapshot.light.brightness)%")
-                            .font(DS.Font.rowMetric(13.5))
-                            .foregroundStyle(.white.opacity(0.82))
+                            .textRole(.secondary)
+                            .monospacedDigit()
+                            .foregroundStyle(DS.Colors.inkMutedOnGlass)
                     }
                 }
-                .shadow(color: .black.opacity(0.35), radius: 4)
                 Spacer(minLength: 0)
                 // Not a Toggle: that stays faded after a press, showing the previous state.
                 Button(intent: SetLightsIntent(!entry.snapshot.isLit)) { Rocker(isOn: entry.snapshot.isLit) }
                     .buttonStyle(SteadyStyle())
                     .accessibilityLabel(switchLabel)
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(DS.Colors.ink)
             .padding(14)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .onLitWall()
             .changesInstantly()
             .containerBackground(for: .widget) { background }
         }

@@ -20,11 +20,9 @@ private struct RemoteWidgetView: View {
         VStack(spacing: 10) {
             HStack(alignment: .bottom) {
                 Text(entry.problem ?? snapshot.title)
-                    .font(DS.Font.screenTitle(25))
-                    .tracking(-0.6)
+                    .textRole(.title)
                     .lineLimit(2)
                     .minimumScaleFactor(0.7)
-                    .shadow(color: .black.opacity(0.35), radius: 4)
                 Spacer()
                 Button(intent: SetLightsIntent(!snapshot.isLit)) { Rocker(isOn: snapshot.isLit) }
                     .buttonStyle(SteadyStyle())
@@ -35,7 +33,8 @@ private struct RemoteWidgetView: View {
             HStack(alignment: .bottom, spacing: 10) {
                 LevelRamp(snapshot: snapshot)
                 Text(snapshot.brightnessText)
-                    .font(DS.Font.metric(19))
+                    .textRole(.heading)
+                    .monospacedDigit()
                     .frame(width: 60, alignment: .trailing)
             }
             .frame(height: 42)
@@ -56,14 +55,15 @@ private struct RemoteWidgetView: View {
             .buttonStyle(SteadyStyle())
             .frame(height: 119)
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(DS.Colors.ink)
         .padding(14)
+        .onLitWall()
         .changesInstantly()
         .containerBackground(for: .widget) {
             ZStack {
                 snapshot.sample(ledCount: 6)
-                // Settles the glow behind the buttons into deep graphite (#1F1F23).
-                LinearGradient(stops: [.init(color: .clear, location: 0.2), .init(color: DS.Colors.groundDark.opacity(0.88), location: 0.5)],
+                // Darkens the wall behind the buttons, so they stand out from the light.
+                LinearGradient(stops: [.init(color: DS.Wall.bottom.opacity(0), location: 0.08), .init(color: DS.Wall.bottom.opacity(0.88), location: 0.45)],
                                startPoint: .top, endPoint: .bottom)
             }
         }

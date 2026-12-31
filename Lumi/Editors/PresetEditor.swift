@@ -15,21 +15,17 @@ struct PresetEditor: View {
                         name: trimmedName.isEmpty ? "New mode" : trimmedName,
                         symbol: preset.symbol,
                         sample: LookSample(preset.look, ledCount: 7),
-                        isOn: false,
-                        cornerRadius: DS.Radius.card
+                        isOn: false
                     )
                     .frame(height: 132)
 
                     TextField("Mode name", text: $preset.name)
-                        .font(DS.Font.rowLabel(15.5))
-                        .foregroundStyle(DS.Colors.ink)
+                        .textRole(.body)
                         .textInputAutocapitalization(.words)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 13)
-                        .topLitCard(radius: DS.Radius.action)
+                        .field()
 
                     VStack(alignment: .leading, spacing: 10) {
-                        DSEyebrow(title: "Icon")
+                        GroupLabel(title: "Icon")
                         symbols
                     }
                     .panel()
@@ -39,7 +35,7 @@ struct PresetEditor: View {
                 }
                 .padding(20)
             }
-            .background(DS.Colors.ground.ignoresSafeArea())
+            .onCanvas()
             .navigationTitle(isNew ? "New mode" : "Edit mode")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -68,16 +64,13 @@ struct PresetEditor: View {
             ForEach(Preset.symbols, id: \.self) { symbol in
                 let isSelected = preset.symbol == symbol
                 Button {
-                    withAnimation(DS.Motion.standard) { preset.symbol = symbol }
+                    preset.symbol = symbol
                 } label: {
                     Image(systemName: symbol)
-                        .font(.system(size: 15, weight: .semibold))
-                        .frame(maxWidth: .infinity, minHeight: 38)
-                        .foregroundStyle(isSelected ? Color.white : DS.Colors.ink)
-                        .background(
-                            isSelected ? DS.Colors.green : DS.Colors.well,
-                            in: RoundedRectangle(cornerRadius: DS.Radius.iconTile, style: .continuous)
-                        )
+                        .font(.system(size: 15, weight: .medium))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .foregroundStyle(isSelected ? DS.Colors.onSignal : DS.Colors.ink)
+                        .background(isSelected ? DS.Colors.signal : DS.Colors.tint, in: Circle())
                 }
                 .buttonStyle(PressStyle())
                 .accessibilityAddTraits(isSelected ? .isSelected : [])

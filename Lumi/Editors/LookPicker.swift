@@ -14,33 +14,22 @@ struct LookPicker: View {
         VStack(alignment: .leading, spacing: 18) {
             if showModeQuickPick, !presets.presets.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                    DSEyebrow(title: "From your modes")
+                    GroupLabel(title: "From your modes")
                         .padding(.horizontal, 2)
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             ForEach(presets.presets) { preset in
                                 let matches = preset.look.matches(look)
                                 Button {
-                                    withAnimation(DS.Motion.standard) { look = preset.look }
+                                    look = preset.look
                                 } label: {
                                     HStack(spacing: 6) {
-                                        Circle()
-                                            .fill(preset.look.colours[0].color)
-                                            .frame(width: 9, height: 9)
+                                        LightDot(colour: preset.look.colours[0].color)
                                         Image(systemName: preset.symbol)
-                                            .font(.system(size: 11.5, weight: .semibold))
                                         Text(preset.name)
-                                            .font(DS.Font.rowLabel(13.5))
-                                    }
-                                    .foregroundStyle(matches ? DS.Colors.greenLift : DS.Colors.ink)
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 8)
-                                    .background(matches ? DS.Colors.greenTint : DS.Colors.raised, in: Capsule())
-                                    .overlay {
-                                        Capsule().strokeBorder(matches ? DS.Colors.green : DS.Colors.hair, lineWidth: 1)
                                     }
                                 }
-                                .buttonStyle(PressStyle())
+                                .buttonStyle(ChoiceButtonStyle(isChosen: matches))
                             }
                         }
                     }
@@ -48,14 +37,13 @@ struct LookPicker: View {
             }
 
             HStack(spacing: 10) {
-                DSPillSegmentedControl(
+                SegmentedControl(
                     options: [
                         .init(value: LightState.Mode.colour, title: "Colour"),
                         .init(value: LightState.Mode.scene, title: "Living"),
                         .init(value: LightState.Mode.effect, title: "Effect"),
                     ],
-                    selection: $look.mode,
-                    compact: true
+                    selection: $look.mode
                 )
 
                 if look.mode == .colour {
@@ -65,8 +53,8 @@ struct LookPicker: View {
                     ), supportsOpacity: false)
                     .labelsHidden()
                     .padding(6)
-                    .background(DS.Colors.raised, in: Circle())
-                    .overlay(Circle().strokeBorder(DS.Colors.hair, lineWidth: 1))
+                    .background(DS.Colors.paper, in: Circle())
+                    .overlay(Circle().strokeBorder(DS.Colors.edge))
                 }
             }
 
@@ -75,14 +63,14 @@ struct LookPicker: View {
                 VStack(spacing: 16) {
                     ColourGrid(selection: look.colour) { look.colour = $0 }
                     KelvinSlider(kelvin: $kelvin) { look.colour = $0 }
-                    PercentSlider(kind: .brightness, value: $look.brightness, tint: look.colour.color)
+                    PercentSlider(kind: .brightness, value: $look.brightness, light: look.colour.color)
                 }
                 .panel()
 
             case .scene:
                 VStack(spacing: 10) {
-                    PercentSlider(kind: .brightness, value: $look.brightness, tint: look.scene.colours[0].color)
-                    PercentSlider(kind: .speed, value: $look.effectSpeed, tint: look.scene.colours.last?.color ?? DS.Colors.indigo)
+                    PercentSlider(kind: .brightness, value: $look.brightness, light: look.scene.colours[0].color)
+                    PercentSlider(kind: .speed, value: $look.effectSpeed)
                 }
                 .panel()
 
@@ -90,42 +78,44 @@ struct LookPicker: View {
                     ForEach(AmbientScene.allCases) { scene in
                         let selected = look.scene == scene
                         Button {
-                            withAnimation(DS.Motion.standard) {
-                                look.scene = scene
-                                look.colour = scene.colours[0]
-                            }
+                            look.scene = scene
+                            look.colour = scene.colours[0]
                         } label: {
-                            HStack(spacing: 9) {
-                                TintedIconTile(
-                                    systemName: scene.symbol,
-                                    color: scene.colours[0].color,
-                                    size: 30,
-                                    iconSize: 14,
-                                    cornerRadius: 9
-                                )
+                            HStack(spacing: 8) {
+                                LightDot(colour: scene.colours[0].color)
+                                Image(systemName: scene.symbol)
+                                    .foregroundStyle(DS.Colors.ink)
+                                    .accessibilityHidden(true)
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(scene.name)
-                                        .font(DS.Font.rowLabel(13.5))
+                                        .textRole(.secondary, weight: .medium)
                                         .foregroundStyle(DS.Colors.ink)
                                         .lineLimit(1)
+                                        .minimumScaleFactor(0.7)
                                     Text(scene.subtitle)
-                                        .font(.caption2)
+                                        .textRole(.caption)
                                         .foregroundStyle(DS.Colors.inkMuted)
                                         .lineLimit(1)
                                 }
                                 Spacer(minLength: 0)
                             }
                             .padding(11)
-                            .topLitCard(radius: 16, highlighted: selected)
+                            .paperCard()
+                            .overlay {
+                                RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous)
+                                    .strokeBorder(DS.Colors.signal, lineWidth: 2.5)
+                                    .opacity(selected ? 1 : 0)
+                            }
                         }
                         .buttonStyle(PressStyle())
+                        .accessibilityAddTraits(selected ? .isSelected : [])
                     }
                 }
 
             case .effect:
                 VStack(spacing: 10) {
-                    PercentSlider(kind: .brightness, value: $look.brightness, tint: look.effect.colours[0].color)
-                    PercentSlider(kind: .speed, value: $look.effectSpeed, tint: DS.Colors.indigo)
+                    PercentSlider(kind: .brightness, value: $look.brightness, light: look.effect.colours[0].color)
+                    PercentSlider(kind: .speed, value: $look.effectSpeed)
                 }
                 .panel()
 
@@ -140,20 +130,25 @@ struct LookPage: View {
     var title: String
     @Binding var look: Look
 
+    private var sample: LookSample {
+        var sample = LookSample(look, ledCount: 7)
+        sample.isLabelled = false
+        return sample
+    }
+
     var body: some View {
         ScrollView {
             VStack(spacing: 18) {
-                LookSample(look, ledCount: 7)
+                sample
                     .frame(height: 112)
-                    .clipShape(RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous))
-                    .liquidGlassRim(radius: DS.Radius.card, intensity: 0.75)
+                    .pictureTile()
 
                 LookPicker(look: $look, showModeQuickPick: true)
                 TryButton(look: look)
             }
             .padding(20)
         }
-        .background(DS.Colors.ground.ignoresSafeArea())
+        .onCanvas()
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -168,7 +163,7 @@ struct TryButton: View {
         } label: {
             Label("Try it on the strip", systemImage: "light.strip.2")
         }
-        .buttonStyle(DSRecessedButtonStyle())
+        .buttonStyle(SecondaryButtonStyle(fillsWidth: true))
         .disabled(!Lights.canChange)
     }
 }

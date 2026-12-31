@@ -10,13 +10,13 @@ struct CalibrationView: View {
             VStack(alignment: .leading, spacing: 18) {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 10) {
-                        TintedIconTile(systemName: "slider.horizontal.3", color: DS.Colors.teal, size: 34, iconSize: 16)
+                        RowIcon(systemName: "slider.horizontal.3")
                         Text("Tune pure white")
-                            .font(DS.Font.cardTitle(16))
+                            .textRole(.heading)
                             .foregroundStyle(DS.Colors.ink)
                     }
                     Text("Many 5050 LED strips run cool or slightly green on white. Tap a reference swatch below, then trim Red, Green, or Blue until the wall matches your eye.")
-                        .font(.subheadline)
+                        .textRole(.secondary)
                         .foregroundStyle(DS.Colors.inkMuted)
                     HStack(spacing: 10) {
                         referenceButton("Pure white", rgb: Swatch.white.rgb)
@@ -28,15 +28,15 @@ struct CalibrationView: View {
                 .panel()
 
                 VStack(spacing: 12) {
-                    channelSlider("Red gain", colour: DS.Colors.red, value: Binding(
+                    channelSlider("Red gain", colour: RGB(255, 0, 0), value: Binding(
                         get: { Int((strip.calibration.red * 100).rounded()) },
                         set: { updateChannel(\.red, percent: $0) }
                     ))
-                    channelSlider("Green gain", colour: DS.Colors.green, value: Binding(
+                    channelSlider("Green gain", colour: RGB(0, 255, 0), value: Binding(
                         get: { Int((strip.calibration.green * 100).rounded()) },
                         set: { updateChannel(\.green, percent: $0) }
                     ))
-                    channelSlider("Blue gain", colour: DS.Colors.blue, value: Binding(
+                    channelSlider("Blue gain", colour: RGB(0, 0, 255), value: Binding(
                         get: { Int((strip.calibration.blue * 100).rounded()) },
                         set: { updateChannel(\.blue, percent: $0) }
                     ))
@@ -47,12 +47,12 @@ struct CalibrationView: View {
                     strip.calibration = .identity
                     Task { await MacLink.shared.syncConfigQuietly() }
                 }
-                .buttonStyle(DSDestructiveButtonStyle())
+                .buttonStyle(SecondaryButtonStyle(fillsWidth: true, isDestructive: true))
                 .disabled(strip.calibration.isIdentity)
             }
             .padding(20)
         }
-        .background(DS.Colors.ground.ignoresSafeArea())
+        .onCanvas()
         .navigationTitle("White balance")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -73,24 +73,22 @@ struct CalibrationView: View {
         } label: {
             VStack(spacing: 7) {
                 LEDChip(colour: rgb.color, isSelected: active)
-                    .frame(width: 30, height: 30)
+                    .frame(width: 34, height: 34)
                 Text(title)
-                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .textRole(.caption, weight: .medium)
                     .foregroundStyle(DS.Colors.ink)
+                    .minimumScaleFactor(0.7)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 10)
-            .background(DS.Colors.well, in: RoundedRectangle(cornerRadius: DS.Radius.action, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: DS.Radius.action, style: .continuous)
-                    .strokeBorder(active ? DS.Colors.green : DS.Colors.hair, lineWidth: active ? 1.5 : 1)
-            }
+            .background(DS.Colors.tint, in: RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous))
         }
         .buttonStyle(PressStyle())
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 
-    private func channelSlider(_ title: String, colour: Color, value: Binding<Int>) -> some View {
-        LuminousSlider(title: title, icon: "slider.horizontal.3", fillColour: colour, range: 40...100, value: value)
+    private func channelSlider(_ title: String, colour: RGB, value: Binding<Int>) -> some View {
+        LuminousSlider(title: title, icon: "slider.horizontal.3", lightColour: colour.color, range: 40...100, value: value)
     }
 
     private func updateChannel(_ keyPath: WritableKeyPath<RGBCalibration, Double>, percent: Int) {

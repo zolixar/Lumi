@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// Built-in controller effects grouped into top-lit Graphite cards by motion style,
-/// each effect rendered as a tactile recessed strip carrying its emitter palette.
+/// The controller's built-in effects, grouped by the way they move. Each one shows its colours.
 struct EffectList: View {
     var selection: UInt8?
     var onSelect: (StripEffect) -> Void
@@ -10,25 +9,30 @@ struct EffectList: View {
         VStack(alignment: .leading, spacing: 14) {
             ForEach(StripEffect.Style.allCases, id: \.self) { style in
                 VStack(alignment: .leading, spacing: 12) {
-                    HStack(spacing: 10) {
-                        TintedIconTile(systemName: style.symbol, color: style.tint, size: 32, iconSize: 15)
+                    HStack(spacing: 12) {
+                        RowIcon(systemName: style.symbol)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(style.rawValue)
-                                .font(DS.Font.cardTitle(16))
+                                .textRole(.heading)
                                 .foregroundStyle(DS.Colors.ink)
                                 .accessibilityAddTraits(.isHeader)
                             Text(style.summary)
-                                .font(.system(size: 13))
+                                .textRole(.caption)
                                 .foregroundStyle(DS.Colors.inkMuted)
                         }
                     }
 
-                    FlowLayout(spacing: 9) {
+                    FlowLayout(spacing: 8) {
                         ForEach(StripEffect.all.filter { $0.style == style }) { effect in
-                            Button { onSelect(effect) } label: { segment(effect) }
-                                .buttonStyle(PressStyle())
-                                .accessibilityLabel(effect.name)
-                                .accessibilityAddTraits(selection == effect.code ? .isSelected : [])
+                            Button { onSelect(effect) } label: {
+                                HStack(spacing: 5) {
+                                    ForEach(Array(effect.colours.enumerated()), id: \.offset) { _, colour in
+                                        LightDot(colour: colour.color, size: 18)
+                                    }
+                                }
+                            }
+                            .buttonStyle(ChoiceButtonStyle(isChosen: selection == effect.code))
+                            .accessibilityLabel(effect.name)
                         }
                     }
                 }
@@ -37,33 +41,6 @@ struct EffectList: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .sensoryFeedback(.selection, trigger: selection)
-    }
-
-    private func segment(_ effect: StripEffect) -> some View {
-        let isSelected = selection == effect.code
-        let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
-        return HStack(spacing: 5) {
-            ForEach(Array(effect.colours.enumerated()), id: \.offset) { _, colour in
-                Circle()
-                    .fill(
-                        RadialGradient(
-                            colors: [colour.color.mix(with: .white, by: 0.25), colour.color],
-                            center: .init(x: 0.38, y: 0.36),
-                            startRadius: 0,
-                            endRadius: 10
-                        )
-                    )
-                    .overlay(Circle().strokeBorder(.black.opacity(0.18), lineWidth: 0.75))
-                    .frame(width: 18, height: 18)
-            }
-        }
-        .padding(.horizontal, 9)
-        .frame(height: 36)
-        .background(isSelected ? DS.Colors.greenTint : DS.Colors.well, in: shape)
-        .overlay {
-            shape.strokeBorder(isSelected ? DS.Colors.green : DS.Colors.hair, lineWidth: isSelected ? 2 : 1)
-        }
-        .contentShape(shape)
     }
 }
 
@@ -114,14 +91,6 @@ private extension StripEffect.Style {
         case .fade: "circle.lefthalf.filled"
         case .jump: "arrow.right.arrow.left"
         case .blink: "bolt.fill"
-        }
-    }
-
-    var tint: Color {
-        switch self {
-        case .fade: DS.Colors.purple
-        case .jump: DS.Colors.cyan
-        case .blink: DS.Colors.amber
         }
     }
 }

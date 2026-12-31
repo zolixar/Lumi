@@ -14,42 +14,41 @@ struct LocationSettingsView: View {
                     let sunset = SolarTime.sunset(on: .now, latitude: loc.latitude, longitude: loc.longitude)
 
                     VStack(alignment: .leading, spacing: 8) {
-                        DSEyebrow(title: "Today in \(loc.name)")
+                        GroupLabel(title: "Today in \(loc.name)")
                             .padding(.horizontal, 4)
 
                         VStack(spacing: 0) {
                             HStack(spacing: 12) {
-                                TintedIconTile(systemName: "sunrise.fill", color: DS.Colors.amber, size: 32, iconSize: 15)
+                                RowIcon(systemName: "sunrise.fill")
                                 Text("Sunrise")
-                                    .font(DS.Font.rowLabel(14.5))
+                                    .textRole(.row)
                                     .foregroundStyle(DS.Colors.ink)
                                 Spacer()
                                 Text(sunrise.map(Automation.time) ?? "—")
-                                    .font(DS.Font.rowMetric(14.5))
+                                    .textRole(.body)
+                                    .monospacedDigit()
                                     .foregroundStyle(DS.Colors.inkMuted)
                             }
                             .padding(.horizontal, 16)
                             .padding(.vertical, 12)
 
-                            Rectangle()
-                                .fill(DS.Colors.hairSoft)
-                                .frame(height: 1)
-                                .padding(.leading, 60)
+                            RowDivider(isIndented: true)
 
                             HStack(spacing: 12) {
-                                TintedIconTile(systemName: "sunset.fill", color: DS.Colors.catOrange, size: 32, iconSize: 15)
+                                RowIcon(systemName: "sunset.fill")
                                 Text("Sunset")
-                                    .font(DS.Font.rowLabel(14.5))
+                                    .textRole(.row)
                                     .foregroundStyle(DS.Colors.ink)
                                 Spacer()
                                 Text(sunset.map(Automation.time) ?? "—")
-                                    .font(DS.Font.rowMetric(14.5))
+                                    .textRole(.body)
+                                    .monospacedDigit()
                                     .foregroundStyle(DS.Colors.inkMuted)
                             }
                             .padding(.horizontal, 16)
                             .padding(.vertical, 12)
                         }
-                        .topLitCard(radius: DS.Radius.card)
+                        .paperCard(radius: DS.Radius.list)
                     }
                 }
 
@@ -60,34 +59,34 @@ struct LocationSettingsView: View {
                         }
                     } label: {
                         HStack(spacing: 12) {
-                            TintedIconTile(systemName: "location.fill", color: DS.Colors.blue, size: 32, iconSize: 15)
+                            RowIcon(systemName: "location.fill")
                             Text("Use current location once")
-                                .font(DS.Font.rowLabel(14.5))
+                                .textRole(.row)
                                 .foregroundStyle(DS.Colors.ink)
                             Spacer()
                             if locator.isLocating { ProgressView() }
                         }
                         .padding(.horizontal, 16)
                         .padding(.vertical, 12)
-                        .topLitCard(radius: DS.Radius.card)
+                        .paperCard(radius: DS.Radius.list)
                     }
                     .buttonStyle(PressStyle())
 
                     if let error = locator.errorMessage {
                         Text(error)
-                            .font(.caption)
-                            .foregroundStyle(DS.Colors.amberText)
+                            .textRole(.caption)
+                            .foregroundStyle(DS.Colors.alert)
                             .padding(.horizontal, 4)
                     }
 
                     Text("Lumi calculates sunrise and sunset completely offline on your device and never tracks your location in the background.")
-                        .font(.caption)
-                        .foregroundStyle(DS.Colors.inkFaint)
+                        .textRole(.caption)
+                        .foregroundStyle(DS.Colors.inkMuted)
                         .padding(.horizontal, 4)
                 }
 
                 VStack(alignment: .leading, spacing: 8) {
-                    DSEyebrow(title: "Cities")
+                    GroupLabel(title: "Cities")
                         .padding(.horizontal, 4)
 
                     VStack(spacing: 0) {
@@ -95,13 +94,13 @@ struct LocationSettingsView: View {
                             Button { choose(city) } label: {
                                 HStack {
                                     Text(city.name)
-                                        .font(DS.Font.rowLabel(14.5))
+                                        .textRole(.row)
                                         .foregroundStyle(DS.Colors.ink)
                                     Spacer()
                                     if selected?.name == city.name {
                                         Image(systemName: "checkmark.circle.fill")
-                                            .font(.system(size: 19))
-                                            .foregroundStyle(DS.Colors.green)
+                                            .font(.system(.title3))
+                                            .foregroundStyle(DS.Colors.signal)
                                     }
                                 }
                                 .padding(.horizontal, 16)
@@ -111,19 +110,16 @@ struct LocationSettingsView: View {
                             .buttonStyle(.plain)
 
                             if index < SolarLocation.presets.count - 1 {
-                                Rectangle()
-                                    .fill(DS.Colors.hairSoft)
-                                    .frame(height: 1)
-                                    .padding(.leading, 16)
+                                RowDivider()
                             }
                         }
                     }
-                    .topLitCard(radius: DS.Radius.card)
+                    .paperCard(radius: DS.Radius.list)
                 }
             }
             .padding(20)
         }
-        .background(DS.Colors.ground.ignoresSafeArea())
+        .onCanvas()
         .navigationTitle("Solar location")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

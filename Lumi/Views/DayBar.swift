@@ -1,10 +1,9 @@
 import SwiftUI
 
-/// A 24-hour contribution-style LED timeline showing when an automation keeps the lights lit,
-/// with rounded-square emitter cells, a live emerald current-time needle, and tabular-nums axis labels.
+/// The 24 hours of a day. Hours with light have its colour and a clear outline, and a line shows the time now.
 struct DayBar: View {
     var automation: Automation
-    @Environment(\.colorScheme) private var scheme
+    @Environment(\.self) private var environment
 
     private var uses24Hour: Bool {
         let format = DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: .current) ?? ""
@@ -20,56 +19,31 @@ struct DayBar: View {
     var body: some View {
         VStack(spacing: 6) {
             Canvas { context, size in
-                let trackRect = CGRect(origin: .zero, size: size)
-                let trackColor = scheme == .dark ? DS.Colors.wellDark : DS.Colors.wellLight
-                let unlitCell = scheme == .dark ? Color.white.opacity(0.10) : Color(hex: 0x1C1C1E, opacity: 0.10)
-                let trackStroke = scheme == .dark ? Color.white.opacity(0.06) : Color.black.opacity(0.06)
+                context.fill(Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: size.height / 2), with: .color(DS.Colors.fill))
 
-                context.fill(Path(roundedRect: trackRect, cornerRadius: 9), with: .color(trackColor))
-                context.stroke(Path(roundedRect: trackRect.insetBy(dx: 0.5, dy: 0.5), cornerRadius: 9),
-                               with: .color(trackStroke), lineWidth: 1)
-
-                let insetX: CGFloat = 5
+                let insetX: CGFloat = 8
                 let usableWidth = max(size.width - insetX * 2, 1)
                 let pitch = usableWidth / 24
                 let cellSize = min(max(pitch - 2.6, 5.5), 10)
 
                 for hour in 0..<24 {
-                    let cx = insetX + (CGFloat(hour) + 0.5) * pitch
-                    let cellRect = CGRect(
-                        x: cx - cellSize / 2,
-                        y: (size.height - cellSize) / 2,
-                        width: cellSize,
-                        height: cellSize
-                    )
-                    let cellPath = Path(roundedRect: cellRect, cornerRadius: DS.Radius.heatmapCell)
-                    if let litColour = colour(at: hour) {
-                        context.fill(cellPath, with: .color(litColour.color))
-                        context.stroke(
-                            cellPath,
-                            with: .color(.black.opacity(scheme == .dark ? 0.16 : 0.24)),
-                            lineWidth: scheme == .dark ? 0.5 : 0.75
-                        )
+                    let centre = CGPoint(x: insetX + (CGFloat(hour) + 0.5) * pitch, y: size.height / 2)
+                    let cell = CGRect(x: centre.x - cellSize / 2, y: centre.y - cellSize / 2, width: cellSize, height: cellSize)
+                    if let light = colour(at: hour)?.color {
+                        context.fill(Path(roundedRect: cell, cornerRadius: 3), with: .color(light))
+                        context.stroke(Path(roundedRect: cell.insetBy(dx: 0.5, dy: 0.5), cornerRadius: 2.5),
+                                       with: .color(light.outline(on: DS.Colors.fill, in: environment)), lineWidth: 1)
                     } else {
-                        context.fill(cellPath, with: .color(unlitCell))
+                        context.fill(Path(roundedRect: cell, cornerRadius: 3), with: .color(DS.Colors.tint))
                     }
                 }
 
-                // Current-time indicator needle in semantic emerald green.
                 let nowX = insetX + usableWidth * currentHourFraction
-                var needle = Path()
-                needle.move(to: CGPoint(x: nowX, y: 2))
-                needle.addLine(to: CGPoint(x: nowX, y: size.height - 2))
-                context.stroke(
-                    needle,
-                    with: .color(scheme == .dark ? DS.Colors.groundDark : DS.Colors.raisedLight),
-                    style: StrokeStyle(lineWidth: 3.5, lineCap: .round)
-                )
-                context.stroke(
-                    needle,
-                    with: .color(DS.Colors.green),
-                    style: StrokeStyle(lineWidth: 1.8, lineCap: .round)
-                )
+                var now = Path()
+                now.move(to: CGPoint(x: nowX, y: 2))
+                now.addLine(to: CGPoint(x: nowX, y: size.height - 2))
+                context.stroke(now, with: .color(DS.Colors.fill), style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                context.stroke(now, with: .color(DS.Colors.ink), style: StrokeStyle(lineWidth: 2, lineCap: .round))
             }
             .frame(height: 24)
 
@@ -82,13 +56,16 @@ struct DayBar: View {
                         .offset(x: proxy.size.width * CGFloat(hour) / 24)
                 }
             }
-            .frame(height: 14)
-            .font(DS.Font.rowMetric(11))
-            .foregroundStyle(DS.Colors.inkFaint)
+            .frame(height: labelHeight)
+            .textRole(.caption)
+            .monospacedDigit()
+            .foregroundStyle(DS.Colors.inkMuted)
         }
-        .opacity(automation.isEnabled ? 1 : 0.45)
+        .opacity(automation.isEnabled ? 1 : 0.6)
         .accessibilityHidden(true)
     }
+
+    @ScaledMetric(relativeTo: .footnote) private var labelHeight: CGFloat = 16
 
     private func label(for hour: Int) -> String {
         if uses24Hour { return "\(hour)" }

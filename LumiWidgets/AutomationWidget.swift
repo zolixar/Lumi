@@ -54,29 +54,29 @@ private struct AutomationWidgetView: View {
                     Spacer(minLength: 0)
                     if let next {
                         Text(day(next))
-                            .font(DS.Font.rowLabel(13))
-                            .foregroundStyle(.white.opacity(0.82))
+                            .textRole(.secondary)
+                            .foregroundStyle(DS.Colors.inkMutedOnGlass)
                         Text(next.date, style: .time)
-                            .font(DS.Font.metric(31))
-                            .tracking(-0.7)
+                            .textRole(.hero)
+                            .monospacedDigit()
+                            .widgetAccentable()
                             .lineLimit(1)
                             .minimumScaleFactor(0.6)
                         Text(name(next))
-                            .font(DS.Font.rowLabel(13.5))
+                            .textRole(.secondary, weight: .medium)
                             .lineLimit(2)
                     } else {
                         Text("No automations")
-                            .font(DS.Font.screenTitle(20))
-                            .tracking(-0.4)
+                            .textRole(.title)
                         Text("Tap to add one")
-                            .font(.subheadline)
-                            .foregroundStyle(.white.opacity(0.78))
+                            .textRole(.secondary)
+                            .foregroundStyle(DS.Colors.inkMutedOnGlass)
                     }
                 }
-                .shadow(color: .black.opacity(0.4), radius: 4)
-                .foregroundStyle(.white)
+                .foregroundStyle(DS.Colors.ink)
                 .padding(14)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .onLitWall()
             }
         }
         .containerBackground(for: .widget) {

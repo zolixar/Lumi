@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The strip, stuck across a dusk plaster wall, casting realistic scalloped light downward.
+/// The strip, stuck across a dark wall, casting scalloped light downward. A picture, so it looks the same in light and dark.
 struct WallView: View {
     var light: LightState
     var isLive: Bool
@@ -64,13 +64,8 @@ private struct LitWall: View, Animatable {
             let pitch = size.width / 7
             let leds = (0..<7).map { CGPoint(x: (CGFloat($0) + 0.5) * pitch, y: tapeY) }
 
-            // Always-dark graphite showcase well (#1C1C1F -> #151517) so emitted LED light retains deep contrast in both themes.
             context.fill(Path(CGRect(origin: .zero, size: size)), with: .linearGradient(
-                Gradient(stops: [
-                    .init(color: DS.Colors.showcaseTop.mix(with: .black, by: 0.10), location: 0),
-                    .init(color: DS.Colors.showcaseTop, location: 0.28),
-                    .init(color: DS.Colors.showcaseBottom, location: 1),
-                ]),
+                Gradient(colors: [DS.Wall.top, DS.Wall.bottom]),
                 startPoint: .zero,
                 endPoint: CGPoint(x: 0, y: size.height)
             ))
@@ -107,7 +102,7 @@ private struct LitWall: View, Animatable {
                                                width: outerRadius * 2, height: outerRadius * 2.15)),
                         with: .radialGradient(
                             Gradient(stops: [
-                                .init(color: colour.mix(with: .white, by: 0.2).opacity(0.65 * level), location: 0),
+                                .init(color: colour.mix(with: DS.Wall.gleam, by: 0.2).opacity(0.65 * level), location: 0),
                                 .init(color: colour.opacity(0.32 * level), location: 0.4),
                                 .init(color: colour.opacity(0), location: 1),
                             ]),
@@ -123,9 +118,9 @@ private struct LitWall: View, Animatable {
 
             // Crisp architectural skirting board lip shadow along the bottom edge.
             context.fill(Path(CGRect(x: 0, y: size.height - 1.5, width: size.width, height: 1.5)),
-                         with: .color(.white.opacity(0.08 + 0.08 * level)))
+                         with: .color(DS.Wall.gleam.opacity(0.08 + 0.08 * level)))
         }
-        .background(Color.wall)
+        .background(DS.Wall.bottom)
         .accessibilityHidden(true)
     }
 
@@ -135,11 +130,11 @@ private struct LitWall: View, Animatable {
 
         // Realistic cast shadow behind the flexible PCB strip.
         var shadowed = context
-        shadowed.addFilter(.shadow(color: .black.opacity(0.42), radius: 4, y: 2.5))
+        shadowed.addFilter(.shadow(color: DS.Wall.shade.opacity(0.42), radius: 4, y: 2.5))
         shadowed.fill(Path(tape), with: .linearGradient(
             Gradient(colors: [
-                Color.tape.mix(with: .white, by: 0.06).mix(with: .black, by: 0.28 * (1 - level)),
-                Color.tape.mix(with: .black, by: 0.34 * (1 - level)),
+                DS.Wall.tape.mix(with: DS.Wall.gleam, by: 0.06).mix(with: DS.Wall.shade, by: 0.28 * (1 - level)),
+                DS.Wall.tape.mix(with: DS.Wall.shade, by: 0.34 * (1 - level)),
             ]),
             startPoint: CGPoint(x: 0, y: tape.minY),
             endPoint: CGPoint(x: 0, y: tape.maxY)
@@ -150,7 +145,7 @@ private struct LitWall: View, Animatable {
             var trace = Path()
             trace.move(to: CGPoint(x: 0, y: tape.minY + offset))
             trace.addLine(to: CGPoint(x: width, y: tape.minY + offset))
-            context.stroke(trace, with: .color(.black.opacity(0.06)), lineWidth: 1)
+            context.stroke(trace, with: .color(DS.Wall.shade.opacity(0.06)), lineWidth: 1)
         }
 
         // Copper solder pads with subtle metallic sheen and cut lines every third LED.
@@ -158,7 +153,7 @@ private struct LitWall: View, Animatable {
             for row in 0..<4 {
                 let pad = CGRect(x: x - 6.5, y: tape.minY + 3.5 + CGFloat(row) * 6, width: 13, height: 4.2)
                 context.fill(Path(roundedRect: pad, cornerRadius: 1.6), with: .linearGradient(
-                    Gradient(colors: [Color.copper.mix(with: .white, by: 0.22), Color.copper.mix(with: .black, by: 0.14)]),
+                    Gradient(colors: [DS.Wall.copper.mix(with: DS.Wall.gleam, by: 0.22), DS.Wall.copper.mix(with: DS.Wall.shade, by: 0.14)]),
                     startPoint: CGPoint(x: pad.minX, y: pad.minY),
                     endPoint: CGPoint(x: pad.minX, y: pad.maxY)
                 ))
@@ -166,27 +161,27 @@ private struct LitWall: View, Animatable {
             var cut = Path()
             cut.move(to: CGPoint(x: x, y: tape.minY))
             cut.addLine(to: CGPoint(x: x, y: tape.maxY))
-            context.stroke(cut, with: .color(.black.opacity(0.55)), lineWidth: 0.75)
+            context.stroke(cut, with: .color(DS.Wall.shade.opacity(0.55)), lineWidth: 0.75)
         }
 
         // 5050 SMD LED packages: white ceramic housing, recessed reflector cup, glowing emitter die & specular glint.
         for led in leds {
             let housing = CGRect(x: led.x - 11, y: led.y - 11, width: 22, height: 22)
             context.fill(Path(roundedRect: housing, cornerRadius: 3.5),
-                         with: .color(.white.mix(with: .black, by: 0.24 * (1 - level))))
+                         with: .color(DS.Wall.housing.mix(with: DS.Wall.shade, by: 0.24 * (1 - level))))
             context.stroke(Path(roundedRect: housing, cornerRadius: 3.5),
-                           with: .color(.black.opacity(0.16)), lineWidth: 0.6)
+                           with: .color(DS.Wall.shade.opacity(0.16)), lineWidth: 0.6)
 
             let lensRect = housing.insetBy(dx: 2.5, dy: 2.5)
             let lens = Path(ellipseIn: lensRect)
-            context.fill(lens, with: .color(Color(white: 0.56)))
+            context.fill(lens, with: .color(DS.Wall.unlitLens))
 
             if level > 0 {
                 // Bright radial emitter hotspot inside the silicone lens.
                 context.fill(lens, with: .radialGradient(
                     Gradient(stops: [
-                        .init(color: colour.mix(with: .white, by: 0.55).opacity(0.45 + 0.55 * level), location: 0),
-                        .init(color: colour.mix(with: .white, by: 0.15).opacity(0.35 + 0.65 * level), location: 0.65),
+                        .init(color: colour.mix(with: DS.Wall.gleam, by: 0.55).opacity(0.45 + 0.55 * level), location: 0),
+                        .init(color: colour.mix(with: DS.Wall.gleam, by: 0.15).opacity(0.35 + 0.65 * level), location: 0.65),
                         .init(color: colour.opacity(0.35 + 0.65 * level), location: 1),
                     ]),
                     center: CGPoint(x: led.x, y: led.y),
@@ -197,8 +192,8 @@ private struct LitWall: View, Animatable {
 
             // Tiny glass specular glint on top-left of lens.
             let glint = CGRect(x: led.x - 4.5, y: led.y - 5, width: 3.6, height: 2.4)
-            context.fill(Path(ellipseIn: glint), with: .color(.white.opacity(level > 0 ? 0.55 : 0.22)))
-            context.stroke(lens, with: .color(.black.opacity(0.22)), lineWidth: 0.75)
+            context.fill(Path(ellipseIn: glint), with: .color(DS.Wall.gleam.opacity(level > 0 ? 0.55 : 0.22)))
+            context.stroke(lens, with: .color(DS.Wall.shade.opacity(0.22)), lineWidth: 0.75)
         }
     }
 }
