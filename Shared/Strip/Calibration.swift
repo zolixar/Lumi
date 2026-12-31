@@ -79,6 +79,29 @@ extension RGB {
         self.init(byte(r), byte(g), byte(b))
     }
 
+    static let kelvinRange: ClosedRange<Double> = 1800...8500
+
+    private static let whites: [(kelvin: Double, rgb: RGB)] = stride(from: kelvinRange.lowerBound, through: kelvinRange.upperBound, by: 50)
+        .map { ($0, RGB(kelvin: $0)) }
+
+    /// The colour temperature closest to this colour, or nil if it isn't a white, such as a vivid red.
+    var approximateKelvin: Double? {
+        let peak = Double(max(red, green, blue))
+        guard peak > 0 else { return nil }
+        // Dimmed white is still white.
+        let r = Double(red) / peak * 255, g = Double(green) / peak * 255, b = Double(blue) / peak * 255
+        // Candlelight is the deepest white. Orange and red have less green than that.
+        guard g >= 112 else { return nil }
+        func distance(_ white: RGB) -> Double {
+            let dr = r - Double(white.red), dg = g - Double(white.green), db = b - Double(white.blue)
+            return (dr * dr + dg * dg + db * db).squareRoot()
+        }
+        guard let nearest = Self.whites.min(by: { distance($0.rgb) < distance($1.rgb) }) else { return nil }
+        // Icy whites run past the cool end of the scale, so they may lie further from it.
+        let isIcy = b >= g && g >= r
+        return distance(nearest.rgb) <= (isIcy ? 66 : 40) ? nearest.kelvin : nil
+    }
+
     /// Linearly blends between two colours in sRGB space.
     func blended(with other: RGB, t: Double) -> RGB {
         let u = min(max(t, 0), 1)

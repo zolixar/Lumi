@@ -1,3 +1,4 @@
+import CoreTransferable
 import Foundation
 import Testing
 @testable import Lumi
@@ -104,12 +105,14 @@ struct StripTests {
     }
 
     @Test func backupRoundTrip() throws {
+        let customQuick = [Swatch.warmWhite.rgb, Swatch.hues[5].rgb, RGB(12, 34, 56)]
         let backup = LumiBackup(
             presets: Preset.builtIns,
             automations: [Automation(name: "Evening", startAnchor: .sunset, startOffset: -30, fadeMinutes: 15)],
             calibration: RGBCalibration(red: 1.0, green: 0.9, blue: 0.8),
             swapGreenBlue: true,
-            solarLocation: SolarLocation.presets[1]
+            solarLocation: SolarLocation.presets[1],
+            quickColours: customQuick
         )
         let data = try LumiBackup.encode(backup)
         let decoded = try LumiBackup.decode(data)
@@ -118,5 +121,133 @@ struct StripTests {
         #expect(decoded.calibration == backup.calibration)
         #expect(decoded.swapGreenBlue == true)
         #expect(decoded.solarLocation == SolarLocation.presets[1])
+        #expect(decoded.quickColours == customQuick)
+    }
+
+    @Test @MainActor func quickColourStorePersistsReordersAndResets() {
+        let suite = "com.ameurelheni.lumi.tests.quickcolours.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let store = QuickColourStore(defaults: defaults)
+        #expect(store.isDefault)
+        #expect(store.colours == QuickColourStore.defaults)
+
+        let amber = RGB(255, 160, 75)
+        store.set(amber, at: 0)
+        #expect(store.colours[0] == amber)
+        #expect(!store.isDefault)
+
+        let movedIndex = store.move(index: 0, offset: 1)
+        #expect(movedIndex == 1 && store.colours[1] == amber)
+
+        let afterRemove = store.remove(at: 7)
+        #expect(store.colours.count == 7 && afterRemove == 6)
+        #expect(store.canAdd)
+
+        let added = store.append(RGB(10, 20, 30))
+        #expect(added == 7 && store.colours.count == 8 && !store.canAdd)
+
+        // Verify persistence across instances
+        let reloaded = QuickColourStore(defaults: defaults)
+        #expect(reloaded.colours == store.colours)
+
+        store.resetToDefaults()
+        #expect(store.isDefault)
+    }
+
+    @Test func looksAreNamedAfterTheModeTheyAre() {
+        let presets = Preset.builtIns
+        for preset in presets { #expect(preset.look.name(in: presets) == preset.name) }
+        // Dimmed, a mode keeps its name, unless its colour has one of its own.
+        for name in ["Relax", "Sunset", "Night", "Gaming"] {
+            var look = presets.first { $0.name == name }!.look
+            look.brightness = 33
+            #expect(look.name(in: presets) == name)
+        }
+        #expect(Look.colour(RGB(255, 222, 170), brightness: 33).name(in: presets) == "Soft white")
+        #expect(Look.effect(0x89).name(in: presets) == "Fade red, green, blue")
+        #expect(Look.scene(.aurora).name(in: presets) == "Aurora")
+        #expect(Look.colour(RGB(1, 2, 3)).name(in: presets) == Swatch.customName)
+        #expect(Look.colour(RGB(255, 70, 30)).name(in: []) == Swatch.customName)
+        #expect(Automation(ending: .change, endLook: presets[3].look).endingText(presets: presets).contains("Sunset"))
+    }
+
+    @Test func warmthIsReadBackFromWhites() throws {
+        for kelvin in stride(from: 1800.0, through: 8500, by: 100) {
+            let read = try #require(RGB(kelvin: kelvin).approximateKelvin)
+            #expect(abs(read - kelvin) <= 150)
+        }
+        let dimmed = RGB(kelvin: 3000).blended(with: RGB(0, 0, 0), t: 0.5)
+        #expect(abs(try #require(dimmed.approximateKelvin) - 3000) <= 200)
+        for swatch in Swatch.whites { #expect(swatch.rgb.approximateKelvin != nil, "\(swatch.name)") }
+        for swatch in Swatch.hues { #expect(swatch.rgb.approximateKelvin == nil, "\(swatch.name)") }
+        #expect(RGB(0, 0, 0).approximateKelvin == nil)
+        // The order of the whites holds, from candlelight to ice.
+        let whites = Swatch.whites.compactMap(\.rgb.approximateKelvin)
+        #expect(whites.first! < 2300 && whites.last! > 8000)
+    }
+
+    @Test func effectNamesAreShortAndDistinct() {
+        let names = StripEffect.all.map(\.shortName)
+        #expect(Set(names).count == names.count)
+        #expect(names.contains("7-colour fade") && names.contains("Green pulse") && names.contains("Green blink"))
+        #expect(StripEffect.with(code: 0x93).shortName == "Red/Blue fade")
+    }
+
+    @Test func citiesCoverTheWorldAndCanBeSearched() {
+        let cities = SolarLocation.cities
+        #expect(cities.count >= 40 && Set(cities.map(\.id)).count == cities.count)
+        #expect(cities.allSatisfy { abs($0.location.latitude) <= 90 && abs($0.location.longitude) <= 180 })
+        #expect(cities.contains { $0.location.name == "São Paulo" && $0.matches("sao paulo") })
+        #expect(cities.filter { $0.matches("Saudi") }.count == 2)
+        #expect(SolarLocation.fallback.name == "London")
+        // No gap wider than two hours of sun.
+        let longitudes = cities.map(\.location.longitude).sorted()
+        #expect(zip(longitudes, longitudes.dropFirst()).allSatisfy { $1 - $0 <= 30 })
+    }
+
+    @Test func typedCoordinates() throws {
+        let place = try #require(SolarLocation(latitude: " 48,86", longitude: "-2.35 "))
+        #expect(place.latitude == 48.86 && place.longitude == -2.35)
+        #expect(SolarLocation(latitude: "91", longitude: "0") == nil)
+        #expect(SolarLocation(latitude: "0", longitude: "-181") == nil)
+        #expect(SolarLocation(latitude: "north", longitude: "0") == nil)
+        #expect(SolarLocation(latitude: "nan", longitude: "0") == nil)
+    }
+
+    @Test func stripIsKeptForTimersAndScenes() {
+        let scene = LightState(isOn: true, mode: .scene), colour = LightState(isOn: true)
+        #expect(Lights.needsStrip(sleepTimerEndsAt: nil, light: scene))
+        #expect(Lights.needsStrip(sleepTimerEndsAt: .now + 60, light: colour))
+        #expect(!Lights.needsStrip(sleepTimerEndsAt: nil, light: colour))
+        #expect(!Lights.needsStrip(sleepTimerEndsAt: nil, light: LightState(isOn: false, mode: .scene)))
+    }
+
+    @Test func onlyLongTimersMoveToAReadyMac() {
+        let now = Date.now
+        #expect(Lights.minutesToHandOff(endsAt: now + 1790, isMacReady: true, now: now) == 30)
+        #expect(Lights.minutesToHandOff(endsAt: now + 1790, isMacReady: false, now: now) == nil)
+        #expect(Lights.minutesToHandOff(endsAt: now + 200, isMacReady: true, now: now) == nil)
+        #expect(Lights.minutesToHandOff(endsAt: nil, isMacReady: true, now: now) == nil)
+    }
+
+    @Test func countdownReadsAsAClock() {
+        let now = Date.now
+        #expect(Lights.countdown(to: now + 65, from: now) == "1:05")
+        #expect(Lights.countdown(to: now + 5400, from: now) == "1:30:00")
+        #expect(Lights.countdown(to: now - 5, from: now) == "0:00")
+    }
+
+    @Test @MainActor func backupIsSharedAsJSON() async throws {
+        let backup = LumiBackup(presets: Preset.builtIns, automations: [Automation(name: "Dusk", startAnchor: .sunset)],
+                                calibration: .identity, swapGreenBlue: false, solarLocation: SolarLocation.fallback,
+                                quickColours: QuickColourStore.defaults)
+        #expect(LumiBackup.exportedContentTypes() == [.json])
+        let data = try await backup.exported(as: .json)
+        let restored = try await LumiBackup(importing: data, contentType: .json)
+        #expect(restored.presets == backup.presets && restored.automations == backup.automations)
+        #expect(restored.solarLocation == backup.solarLocation && restored.quickColours == backup.quickColours)
+        #expect(try JSONSerialization.jsonObject(with: data) is [String: Any])
     }
 }

@@ -17,16 +17,19 @@ struct Snapshot: Codable, Equatable, Sendable {
     var automations: [Automation]?
     var sleepTimerEndsAt: Date?
     var macLiveColour: RGB?
+    var quickColours: [RGB]? = nil
+
+    var quickSwatches: [Swatch] {
+        if let quickColours, !quickColours.isEmpty {
+            return quickColours.map { Swatch(name: Swatch.name(for: $0), rgb: $0) }
+        }
+        return Swatch.hues
+    }
 
     private static let key = "snapshot"
     private static var defaults: UserDefaults? { LumiConfiguration.sharedDefaults }
 
     static func load() -> Snapshot {
-        AccentSetting.shared.refresh()
-        return stored
-    }
-
-    private static var stored: Snapshot {
         defaults?.data(forKey: key).flatMap { try? JSONDecoder().decode(Snapshot.self, from: $0) } ?? Snapshot()
     }
 
@@ -46,12 +49,5 @@ struct Snapshot: Codable, Equatable, Sendable {
         return name(of: light.look)
     }
 
-    /// A dimmed mode keeps its name, unless its colour has one of its own.
-    func name(of look: Look) -> String {
-        if let preset = presets.first(where: { $0.look.matches(look) }) { return preset.name }
-        if look.mode == .effect { return look.effect.name }
-        if look.mode == .scene { return look.scene.name }
-        if let swatch = Swatch.grid.joined().first(where: { $0.rgb == look.colour }) { return swatch.name }
-        return presets.first { $0.look.mode == .colour && $0.look.colour == look.colour }?.name ?? "Custom colour"
-    }
+    func name(of look: Look) -> String { look.name(in: presets) }
 }

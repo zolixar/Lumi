@@ -1,230 +1,35 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// Opened from the gear at the top of every screen. Its pages open inside the same sheet.
 struct SettingsScreen: View {
+    private enum Page: Hashable { case strips, calibration, quickColours, location, siri, stripLab }
+
     @State private var strip = StripController.shared
     @State private var mac = MacLink.shared
     @State private var presets = PresetStore.shared
-    @State private var accent = AccentSetting.shared
-    @AppStorage("appearanceMode") private var appearanceMode: AppearanceMode = .system
+    @State private var quickColours = QuickColourStore.shared
+    @AppStorage("appearanceMode") private var appearanceMode = AppearanceMode.standard
     @AppStorage(Lights.showFollowSunKey) private var showFollowSun = true
 
     @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var showsSiri = false
-    @State private var showsCalibration = false
-    @State private var showsLocation = false
-    @State private var showsStripPicker = false
-    @State private var showsStripLab = false
+    @State private var path: [Page] = []
     @State private var showsImporter = false
     @State private var backupMessage: String?
 
     var body: some View {
-        RoomScreen(title: "Settings") {
+        NavigationStack(path: $path) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    // Strip Section
-                    settingsSection("Strip") {
-                        StatusRow(icon: "light.strip.2.fill", status: stripStatusText, isActive: stripStatusText != "Offline") {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(strip.connectedStripName ?? "ELK-BLEDOM")
-                                    .textRole(.row)
-                                    .foregroundStyle(DS.Colors.ink)
-                                if let rssi = strip.rssi, strip.link == .connected {
-                                    Text("Signal \(rssi) dBm · \(signalLabel(rssi))")
-                                        .textRole(.caption)
-                                        .monospacedDigit()
-                                        .foregroundStyle(DS.Colors.inkMuted)
-                                        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
-                                        .minimumScaleFactor(0.85)
-                                }
-                            }
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 13)
-
-                        if strip.link == .connected {
-                            rowDivider
-                            actionRow(
-                                title: "Disconnect",
-                                icon: "bolt.slash.fill"
-                            ) { strip.disconnect() }
-                        } else if !mac.isMovieOn {
-                            rowDivider
-                            actionRow(
-                                title: "Connect",
-                                icon: "dot.radiowaves.left.and.right"
-                            ) { strip.start() }
-                        }
-
-                        rowDivider
-                        navRow(
-                            title: "Switch or find strips",
-                            icon: "magnifyingglass"
-                        ) { showsStripPicker = true }
-
-                        rowDivider
-                        navRow(
-                            title: "White-balance calibration",
-                            value: strip.calibration.isIdentity ? "Default" : "Tuned",
-                            icon: "slider.horizontal.3"
-                        ) { showsCalibration = true }
-
-                        rowDivider
-                        toggleRow(
-                            title: "Smooth colour transitions",
-                            icon: "wand.and.sparkles",
-                            isOn: $strip.smoothTransitions
-                        )
-
-                        rowDivider
-                        toggleRow(
-                            title: "Swap green and blue",
-                            icon: "arrow.left.arrow.right",
-                            isOn: $strip.swapGreenBlue
-                        )
-                        .onChange(of: strip.swapGreenBlue) { _, _ in
-                            Task { await mac.syncConfigQuietly() }
-                        }
-                    }
-
-                    // Appearance Section
-                    settingsSection("Appearance") {
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack(spacing: 12) {
-                                RowIcon(systemName: "circle.lefthalf.filled")
-                                Text("Theme")
-                                    .textRole(.row)
-                                    .foregroundStyle(DS.Colors.ink)
-                                Spacer()
-                            }
-                            SegmentedControl(
-                                options: AppearanceMode.allCases.map { .init(value: $0, title: $0.label) },
-                                selection: $appearanceMode
-                            )
-                        }
-                        .padding(16)
-
-                        rowDivider
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack(spacing: 12) {
-                                RowIcon(systemName: "paintbrush.fill")
-                                Text("Accent colour")
-                                    .textRole(.row)
-                                    .foregroundStyle(DS.Colors.ink)
-                                Spacer()
-                                Text(accent.choice.name)
-                                    .textRole(.secondary)
-                                    .foregroundStyle(DS.Colors.inkMuted)
-                                    .accessibilityHidden(true)
-                            }
-                            AccentPicker()
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.top, 16)
-                        .padding(.bottom, 10)
-                        .onChange(of: accent.choice) { WidgetBridge.redraw() }
-                    }
-
-                    // Mac Hub Section
-                    settingsSection(
-                        "Mac hub & Wi-Fi relay",
-                        footer: "Your Mac runs movie mode, automations, and automatically relays light commands over Wi-Fi when your iPhone is out of Bluetooth range."
-                    ) {
-                        StatusRow(
-                            icon: "desktopcomputer",
-                            status: !mac.isPaired ? "Not set up" : mac.isReachable ? "Connected" : "Offline",
-                            isActive: mac.isPaired && mac.isReachable
-                        ) {
-                            Text("Lumi for Mac")
-                                .textRole(.row)
-                                .foregroundStyle(DS.Colors.ink)
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 13)
-
-                        rowDivider
-                        actionRow(
-                            title: mac.isWaitingForApproval ? "Click Allow on your Mac"
-                                : mac.isWorking ? "Looking for your Mac"
-                                : mac.isPaired ? "Sync modes, automations & settings"
-                                : "Connect your Mac",
-                            icon: "arrow.triangle.2.circlepath"
-                        ) {
-                            mac.attempt { try await mac.syncAutomations(patient: true) }
-                        }
-                        .disabled(mac.isWorking)
-                    }
-
-                    // Sun & Voice Section
-                    settingsSection(
-                        "Sun & Voice",
-                        footer: "Turn off Follow the Sun to hide circadian controls from Home and Automations while keeping sunrise and sunset schedules."
-                    ) {
-                        toggleRow(
-                            title: "Follow the Sun",
-                            icon: "sun.horizon.fill",
-                            isOn: $showFollowSun
-                        )
-                        .onChange(of: showFollowSun) { _, enabled in
-                            Lights.isFollowSunFeatureEnabled = enabled
-                        }
-
-                        rowDivider
-                        navRow(
-                            title: "Solar location",
-                            value: SolarLocation.load()?.name ?? "Not set",
-                            icon: "location.fill"
-                        ) { showsLocation = true }
-
-                        rowDivider
-                        navRow(
-                            title: "What to say to Siri",
-                            icon: "waveform.circle.fill"
-                        ) { showsSiri = true }
-                    }
-
-                    // Modes & Backup Section
-                    settingsSection("Modes & Backup") {
-                        actionRow(
-                            title: "Restore the original modes",
-                            icon: "arrow.counterclockwise"
-                        ) { presets.restoreBuiltIns() }
-                        .disabled(!presets.isMissingBuiltIns)
-
-                        if let url = exportURL {
-                            rowDivider
-                            ShareLink(item: url) {
-                                HStack(spacing: 12) {
-                                    RowIcon(systemName: "square.and.arrow.up")
-                                    Text("Export backup (JSON)")
-                                        .textRole(.row)
-                                        .foregroundStyle(DS.Colors.ink)
-                                    Spacer()
-                                    chevron
-                                }
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 12)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                        }
-
-                        rowDivider
-                        actionRow(
-                            title: "Restore from backup",
-                            icon: "square.and.arrow.down"
-                        ) { showsImporter = true }
-                    }
-
-                    // Diagnostics Section
+                VStack(alignment: .leading, spacing: 22) {
+                    stripSection
+                    appearanceSection
+                    macSection
+                    sunSection
+                    backupSection
                     settingsSection("Diagnostics") {
-                        navRow(
-                            title: "Strip Lab & packet log",
-                            icon: "wrench.and.screwdriver.fill"
-                        ) { showsStripLab = true }
+                        navRow(title: "Strip Lab & packet log", icon: "wrench.and.screwdriver.fill", page: .stripLab)
                     }
 
-                    // Version Footer
                     HStack(spacing: 6) {
                         Text("lumi").fontWeight(.semibold)
                         Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
@@ -237,12 +42,27 @@ struct SettingsScreen: View {
                 }
                 .padding(20)
             }
+            .onAppCanvas()
+            .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .doneButton()
+            .navigationDestination(for: Page.self) { page in
+                Group {
+                    switch page {
+                    case .strips: StripPickerView()
+                    case .calibration: CalibrationView()
+                    case .quickColours: QuickColoursView()
+                    case .location: LocationSettingsView()
+                    case .siri: SiriHelpView()
+                    case .stripLab: StripLabView()
+                    }
+                }
+                .environment(\.isPushed, true)
+            }
         }
-        .sheet(isPresented: $showsSiri) { SiriHelpView() }
-        .sheet(isPresented: $showsCalibration) { NavigationStack { CalibrationView() } }
-        .sheet(isPresented: $showsLocation) { NavigationStack { LocationSettingsView() } }
-        .sheet(isPresented: $showsStripPicker) { NavigationStack { StripPickerView() } }
-        .sheet(isPresented: $showsStripLab) { NavigationStack { StripLabView() } }
+        .tint(DS.Colors.signal)
+        .onAppear { strip.readRSSI() }
+        .macProblemAlert()
         .fileImporter(isPresented: $showsImporter, allowedContentTypes: [.json]) { result in
             do {
                 let url = try result.get()
@@ -263,6 +83,178 @@ struct SettingsScreen: View {
         }
     }
 
+    // MARK: Strip
+
+    private var stripSection: some View {
+        settingsSection("Strip") {
+            VStack(alignment: .leading, spacing: 14) {
+                let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+                layout {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(strip.connectedStripName ?? "ELK-BLEDOM")
+                            .textRole(.heading)
+                            .foregroundStyle(DS.Colors.ink)
+                        StatusLabel(text: stripStatusText, isActive: stripStatusText != "Offline")
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if strip.link == .connected {
+                        Button("Disconnect") { strip.disconnect() }
+                            .buttonStyle(SecondaryButtonStyle(size: .compact))
+                    } else if !mac.isMovieOn {
+                        Button("Connect") { strip.start() }
+                            .buttonStyle(SecondaryButtonStyle(size: .compact))
+                    }
+                }
+                if let rssi = strip.rssi, strip.link == .connected {
+                    VStack(alignment: .leading, spacing: 7) {
+                        SignalBar(rssi: rssi)
+                        HStack {
+                            Text("Signal")
+                            Spacer()
+                            Text("\(SignalBar.label(rssi)) · \(rssi) dBm")
+                        }
+                        .textRole(.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(DS.Colors.inkMuted)
+                        .accessibilityHidden(true)
+                    }
+                }
+            }
+            .padding(16)
+
+            rowDivider
+            navRow(title: "Switch or find strips", icon: "magnifyingglass", page: .strips)
+            rowDivider
+            navRow(title: "White-balance calibration", value: strip.calibration.isIdentity ? "Default" : "Tuned",
+                   icon: "slider.horizontal.3", page: .calibration)
+            rowDivider
+            toggleRow(title: "Smooth colour transitions", icon: "wand.and.sparkles", isOn: $strip.smoothTransitions)
+            rowDivider
+            toggleRow(title: "Swap green and blue", icon: "arrow.left.arrow.right", isOn: $strip.swapGreenBlue)
+                .onChange(of: strip.swapGreenBlue) { _, _ in
+                    Task { await mac.syncConfigQuietly() }
+                }
+        }
+    }
+
+    // MARK: Appearance
+
+    private var appearanceSection: some View {
+        settingsSection("Appearance") {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 12) {
+                    RowIcon(systemName: "circle.lefthalf.filled")
+                    Text("Theme")
+                        .textRole(.row)
+                        .foregroundStyle(DS.Colors.ink)
+                }
+                SegmentedControl(options: AppearanceMode.allCases.map { .init(value: $0, title: $0.label) }, selection: $appearanceMode)
+            }
+            .padding(16)
+
+            rowDivider
+            NavigationLink(value: Page.quickColours) {
+                HStack(spacing: 12) {
+                    RowIcon(systemName: "paintpalette.fill")
+                    let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 10))
+                    layout {
+                        Text("Home quick colours")
+                            .textRole(.row)
+                            .foregroundStyle(DS.Colors.ink)
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        HStack(spacing: 4) {
+                            ForEach(Array(quickColours.colours.enumerated()), id: \.offset) { _, rgb in
+                                LightDot(colour: rgb.color, size: 12)
+                            }
+                        }
+                        .accessibilityHidden(true)
+                    }
+                    chevron
+                }
+                .settingsRow()
+            }
+            .buttonStyle(PressStyle())
+        }
+    }
+
+    // MARK: Mac
+
+    private var macSection: some View {
+        settingsSection(
+            "Mac hub & Wi-Fi relay",
+            footer: "Your Mac runs movie mode, automations, and automatically relays light commands over Wi-Fi when your iPhone is out of Bluetooth range."
+        ) {
+            StatusRow(
+                icon: "desktopcomputer",
+                status: !mac.isPaired ? "Not set up" : mac.isReachable ? "Connected" : "Offline",
+                isActive: mac.isPaired && mac.isReachable
+            ) {
+                Text("Lumi for Mac")
+                    .textRole(.row)
+                    .foregroundStyle(DS.Colors.ink)
+            }
+            .settingsRow()
+
+            rowDivider
+            actionRow(
+                title: mac.isWaitingForApproval ? "Click Allow on your Mac"
+                    : mac.isWorking ? "Looking for your Mac"
+                    : mac.isPaired ? "Sync modes, automations & settings"
+                    : "Connect your Mac",
+                icon: "arrow.triangle.2.circlepath"
+            ) {
+                mac.attempt { try await mac.syncAutomations(patient: true) }
+            }
+            .disabled(mac.isWorking)
+        }
+    }
+
+    // MARK: Sun and voice
+
+    private var sunSection: some View {
+        settingsSection(
+            "Sun & Voice",
+            footer: "Turn off Follow the Sun to hide circadian controls from Home and Automations while keeping sunrise and sunset schedules."
+        ) {
+            toggleRow(title: "Follow the Sun", icon: "sun.horizon.fill", isOn: $showFollowSun)
+                .onChange(of: showFollowSun) { _, enabled in
+                    Lights.isFollowSunFeatureEnabled = enabled
+                }
+            rowDivider
+            // `path` is read so that the name is up to date after coming back from its page.
+            navRow(title: "Solar location", value: path.isEmpty ? SolarLocation.load()?.name ?? "Not set" : nil,
+                   icon: "location.fill", page: .location)
+            rowDivider
+            navRow(title: "What to say to Siri", icon: "waveform.circle.fill", page: .siri)
+        }
+    }
+
+    // MARK: Backup
+
+    private var backupSection: some View {
+        settingsSection("Modes & Backup") {
+            actionRow(title: "Restore the original modes", icon: "arrow.counterclockwise") { presets.restoreBuiltIns() }
+                .disabled(!presets.isMissingBuiltIns)
+
+            rowDivider
+            ShareLink(item: LumiBackup.current(), preview: SharePreview("Lumi backup")) {
+                HStack(spacing: 12) {
+                    RowIcon(systemName: "square.and.arrow.up")
+                    Text("Export backup (JSON)")
+                        .textRole(.row)
+                        .foregroundStyle(DS.Colors.ink)
+                    Spacer()
+                }
+                .settingsRow()
+            }
+            .buttonStyle(PressStyle())
+
+            rowDivider
+            actionRow(title: "Restore from backup", icon: "square.and.arrow.down") { showsImporter = true }
+        }
+    }
+
     // MARK: Section & Row Builders
 
     private func settingsSection<Content: View>(
@@ -277,7 +269,7 @@ struct SettingsScreen: View {
             VStack(alignment: .leading, spacing: 0) {
                 content()
             }
-            .paperCard(radius: DS.Radius.list)
+            .paperCard()
 
             if let footer {
                 Text(footer)
@@ -292,9 +284,9 @@ struct SettingsScreen: View {
         title: String,
         value: String? = nil,
         icon: String,
-        action: @escaping () -> Void
+        page: Page
     ) -> some View {
-        Button(action: action) {
+        NavigationLink(value: page) {
             HStack(spacing: 12) {
                 RowIcon(systemName: icon)
                 let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 12))
@@ -314,7 +306,7 @@ struct SettingsScreen: View {
             }
             .settingsRow()
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
     }
 
     private func actionRow(
@@ -333,7 +325,7 @@ struct SettingsScreen: View {
             }
             .settingsRow()
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
     }
 
     private func toggleRow(
@@ -364,22 +356,6 @@ struct SettingsScreen: View {
         if mac.isMovieOn { return "On Mac" }
         if Lights.isRelayingViaMac { return "Via Mac" }
         return "Offline"
-    }
-
-    private func signalLabel(_ rssi: Int) -> String {
-        switch rssi {
-        case (-55)...: "Excellent"
-        case (-70)...: "Good"
-        case (-82)...: "Fair"
-        default: "Weak"
-        }
-    }
-
-    private var exportURL: URL? {
-        guard let data = try? LumiBackup.encode(.current()) else { return nil }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Lumi-Backup.json")
-        try? data.write(to: url, options: .atomic)
-        return url
     }
 }
 
@@ -434,10 +410,13 @@ private struct StripPickerView: View {
                                             Text(found.name)
                                                 .textRole(.row)
                                                 .foregroundStyle(DS.Colors.ink)
-                                            Text("\(found.rssi) dBm · \(found.id.uuidString.prefix(8))…")
+                                            Text("\(SignalBar.label(found.rssi)) · \(found.rssi) dBm · \(found.id.uuidString.prefix(8))…")
                                                 .textRole(.caption)
                                                 .monospacedDigit()
                                                 .foregroundStyle(DS.Colors.inkMuted)
+                                            SignalBar(rssi: found.rssi)
+                                                .padding(.top, 5)
+                                                .accessibilityHidden(true)
                                         }
                                         Spacer()
                                         if strip.savedStripID == found.id {
@@ -450,7 +429,7 @@ private struct StripPickerView: View {
                                     .padding(.vertical, 12)
                                     .contentShape(Rectangle())
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(PressStyle())
 
                                 if index < strip.discoveredStrips.count - 1 {
                                     RowDivider(isIndented: true)
@@ -458,7 +437,7 @@ private struct StripPickerView: View {
                             }
                         }
                     }
-                    .paperCard(radius: DS.Radius.list)
+                    .paperCard()
 
                     Text("If you have more than one ELK-BLEDOM strip, pick which one Lumi remembers and connects to automatically.")
                         .textRole(.caption)
@@ -480,15 +459,10 @@ private struct StripPickerView: View {
             }
             .padding(20)
         }
-        .onCanvas()
+        .onAppCanvas()
         .navigationTitle("LED Strips")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Done") { dismiss() }
-                    .fontWeight(.semibold)
-            }
-        }
+        .doneButton()
         .onAppear { strip.scanForStrips() }
     }
 }

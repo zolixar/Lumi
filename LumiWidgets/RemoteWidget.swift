@@ -30,8 +30,8 @@ private struct RemoteWidgetView: View {
             }
             .frame(maxHeight: .infinity, alignment: .bottom)
 
-            HStack(alignment: .bottom, spacing: 10) {
-                LevelRamp(snapshot: snapshot)
+            HStack(spacing: 10) {
+                LevelBar(snapshot: snapshot, height: 34)
                 Text(snapshot.brightnessText)
                     .textRole(.heading)
                     .monospacedDigit()
@@ -39,7 +39,7 @@ private struct RemoteWidgetView: View {
             }
             .frame(height: 42)
 
-            ColourRow(swatches: Swatch.hues, snapshot: snapshot).frame(height: 44)
+            ColourRow(swatches: snapshot.quickSwatches, snapshot: snapshot).frame(height: 44)
 
             VStack(spacing: 9) {
                 ForEach([0, 2], id: \.self) { row in

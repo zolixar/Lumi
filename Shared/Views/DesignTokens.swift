@@ -5,15 +5,18 @@ import UIKit
 import AppKit
 #endif
 
-// The Monochrome Glass design system for Lumi. Colours are RGBA hex, the same values as its tokens.css.
-// The interface is black, white and grey. Colour belongs to the light: swatches, pickers, lit walls and tiles.
+// The Cloudlight design system for Lumi (UI_DESIGN_SYSTEM.md, section 14.6). Colours are RGBA hex, the same values as its tokens.css.
+// The interface is paper, cloud and charcoal. Colour belongs to the light, to data and to soft washes on cards.
 
 // MARK: - Appearance Preference
 
 enum AppearanceMode: String, CaseIterable, Identifiable {
     case system
-    case dark
     case light
+    case dark
+
+    /// Until someone chooses.
+    static let standard = AppearanceMode.light
 
     var id: String { rawValue }
 
@@ -34,128 +37,126 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
     }
 }
 
-// MARK: - Accent
-
-/// The colour of what is chosen, on, or the main action. Graphite is the design system's own; the others are a choice in Settings.
-/// Each one carries its label at 4.5:1 or more, in light and dark. It never colours the light, its swatches or the error text.
-enum Accent: String, CaseIterable, Identifiable {
-    case graphite, blue, teal, green, orange, pink, purple
-
-    var id: String { rawValue }
-    var name: String { rawValue.capitalized }
-
-    var fill: Color {
-        switch self {
-        case .graphite: Color(light: 0x1D1D1FFF, dark: 0xF5F5F7FF)
-        case .blue: Color(light: 0x0A5FD0FF, dark: 0x78B4FFFF)
-        case .teal: Color(light: 0x0A6E78FF, dark: 0x5CCFD8FF)
-        case .green: Color(light: 0x1C7A3CFF, dark: 0x62D488FF)
-        case .orange: Color(light: 0xB04A00FF, dark: 0xFFA45CFF)
-        case .pink: Color(light: 0xBE2A70FF, dark: 0xFF8FC0FF)
-        case .purple: Color(light: 0x6F42C9FF, dark: 0xBFA2FFFF)
-        }
-    }
-
-    /// Text and icons on `fill`.
-    static let label = Color(light: 0xFFFFFFFF, dark: 0x1D1D1FFF)
-}
-
-/// The chosen accent. Views that read `DS.Colors.signal` follow it.
-@Observable
-final class AccentSetting {
-    static let shared = AccentSetting()
-
-    var choice: Accent {
-        didSet { Self.store.set(choice.rawValue, forKey: Self.key) }
-    }
-
-    private static let key = "accent"
-    #if os(macOS)
-    private static var store: UserDefaults { .standard }
-    #else
-    /// Shared with the widgets.
-    private static var store: UserDefaults { LumiConfiguration.sharedDefaults ?? .standard }
-    #endif
-
-    private static var saved: Accent { store.string(forKey: key).flatMap(Accent.init) ?? .graphite }
-
-    private init() { choice = Self.saved }
-
-    /// For the widgets, whose process can outlive a change made in the app.
-    func refresh() {
-        let saved = Self.saved
-        if saved != choice { choice = saved }
-    }
-}
-
 // MARK: - Tokens
 
 enum DS {
     enum Colors {
-        // Surfaces, from the back to the front
-        static let canvas = Color(light: 0xE9E9ECFF, dark: 0x0B0B0CFF)
-        static let paper = Color(light: 0xFFFFFFFF, dark: 0x1A1A1CFF)
-        static let surface = Color(light: 0xF6F6F7FF, dark: 0x232325FF)
-        static let fill = Color(light: 0xEEEEF0FF, dark: 0x2A2A2DFF)
-        static let mat = Color(light: 0xE4E4E7FF, dark: 0x2C2C2FFF)
+        // Surfaces
+        static let canvas = Color(light: 0xFFFFFFFF, dark: 0x121318FF)
+        /// Behind every screen of the app, so white cards lift off it.
+        static let canvasApp = Color(light: 0xF4F6FAFF, dark: 0x121318FF)
+        static let paper = Color(light: 0xFFFFFFFF, dark: 0x1B1D24FF)
+        static let cloud = Color(light: 0xEBF0F8FF, dark: 0x232630FF)
+        static let surface = Color(light: 0xF3F6FAFF, dark: 0x262934FF)
+        static let mat = Color(light: 0xE2E8F2FF, dark: 0x2C303DFF)
+        static let charcoal = Color(rgba: 0x1F2025FF)
+        static let night = Color(rgba: 0x131726FF)
+        static let nightCard = Color(rgba: 0x1C2136FF)
 
         // Ink. With Increase Contrast, muted text becomes ink and lines become the control line.
-        static let ink = Color(light: 0x1D1D1FFF, dark: 0xF5F5F7FF)
-        static let inkMuted = Color(light: 0x5C5C61FF, dark: 0xAEAEB4FF, highContrast: (light: 0x1D1D1FFF, dark: 0xF5F5F7FF))
-        static let inkMutedOnGlass = Color(light: 0x36363AFF, dark: 0xDCDCE1FF, highContrast: (light: 0x1D1D1FFF, dark: 0xF5F5F7FF))
-        static let alert = Color(light: 0xA3231DFF, dark: 0xFF9C94FF)
+        static let ink = Color(light: 0x1F2025FF, dark: 0xF4F6FAFF)
+        static let inkMuted = Color(light: 0x5B5E66FF, dark: 0x9FA4B2FF, highContrast: (light: 0x1F2025FF, dark: 0xF4F6FAFF))
+        /// For copy of 24 points and more only.
+        static let inkBody = Color(light: 0x747679FF, dark: 0xFFFFFF99, highContrast: (light: 0x1F2025FF, dark: 0xF4F6FAFF))
+        static let inkMutedOnGlass = Color(light: 0x3A3C44FF, dark: 0xD5D9E4FF, highContrast: (light: 0x1F2025FF, dark: 0xF4F6FAFF))
+        static let alert = Color(light: 0xB03810FF, dark: 0xFF8A6BFF)
 
         // Controls
-        /// The accent: ink, unless another one was chosen in Settings.
-        static var signal: Color { AccentSetting.shared.choice.fill }
-        static var onSignal: Color { Accent.label }
-        static let tint = Color(light: 0x1D1D1F0F, dark: 0xFFFFFF14)
-        static let selection = Color(light: 0x1D1D1F24, dark: 0xFFFFFF21)
-        static let control = Color(light: 0x85858BFF, dark: 0x7C7C82FF)
-        /// The chosen part of a segmented control. Paper in the light. In the dark, paper would look like a hole in the track.
-        static let segment = Color(light: 0xFFFFFFFF, dark: 0xFFFFFF2E)
+        static let signal = Color(light: 0x1F2025FF, dark: 0xEBF0F8FF)
+        static let onSignal = Color(light: 0xEBF0F8FF, dark: 0x1F2025FF)
+        static let tint = Color(light: 0x1F20250F, dark: 0xFFFFFF14)
+        static let selection = Color(light: 0x1F20251F, dark: 0xFFFFFF21)
+        static let control = Color(light: 0x797E8AFF, dark: 0x7C8291FF)
+        /// The chosen part of a segmented control: paper, lifted in the dark, where plain paper would look like a hole in the track.
+        static let thumb = Color(light: 0xFFFFFFFF, dark: 0x3B3F4DFF)
 
         // Lines
-        static let hairline = Color(light: 0x1D1D1F1A, dark: 0xFFFFFF1F, highContrast: (light: 0x85858BFF, dark: 0x7C7C82FF))
-        static let edge = Color(light: 0x1D1D1F14, dark: 0xFFFFFF1A, highContrast: (light: 0x85858BFF, dark: 0x7C7C82FF))
+        static let hairline = Color(light: 0x1F202514, dark: 0xFFFFFF1A, highContrast: (light: 0x797E8AFF, dark: 0x7C8291FF))
+        static let frame = Color(light: 0x1F20251C, dark: 0xFFFFFF24, highContrast: (light: 0x797E8AFF, dark: 0x7C8291FF))
+        static let edge = Color(light: 0x1F20250F, dark: 0xFFFFFF17, highContrast: (light: 0x797E8AFF, dark: 0x7C8291FF))
+        /// Cloud cards have no border, unless Increase Contrast asks for one.
+        static let cloudEdge = Color(light: 0x00000000, dark: 0x00000000, highContrast: (light: 0x797E8AFF, dark: 0x7C8291FF))
+
+        // Signals, for data, status and soft washes only. Each has a text twin that can be read on paper and cloud.
+        static let sigRecovery = Color(rgba: 0x31CE01FF)
+        static let sigRecoveryText = Color(light: 0x1C7D00FF, dark: 0x5CE034FF)
+        static let sigStrain = Color(rgba: 0xF46C41FF)
+        static let sigStrainText = Color(light: 0xB03810FF, dark: 0xFF8A6BFF)
+        static let sigCoral = Color(rgba: 0xFFAB94FF)
+        static let sigSleep = Color(rgba: 0x415EEEFF)
+        static let sigSleepText = Color(light: 0x324FD9FF, dark: 0x8AA0FFFF)
+        static let sigAI = Color(rgba: 0xB9A6FFFF)
+        static let sigAIText = Color(light: 0x5D42C7FF, dark: 0xC7B8FFFF)
+        static let sigRecords = Color(rgba: 0x83E3DEFF)
+        static let sigRecordsText = Color(light: 0x0F7670FF, dark: 0x83E3DEFF)
+        static let sigStress = Color(rgba: 0x7DDCFFFF)
+        static let sigStressText = Color(light: 0x0B6B94FF, dark: 0x7DDCFFFF)
+        static let sigCycle = Color(rgba: 0xFF96C2FF)
+        static let sigCycleText = Color(light: 0xB02664FF, dark: 0xFF96C2FF)
+        static let sigGold = Color(rgba: 0xFFCA00FF)
+        static let sigGoldText = Color(light: 0x856400FF, dark: 0xFFD84DFF)
+        static let sigMint = Color(rgba: 0x3FFFC2FF)
 
         /// The icon of a control that is on. Control Centre puts it on white, in light and dark.
-        static let onControlCentre = Color(light: 0x1D1D1FFF, dark: 0x1D1D1FFF)
+        static let onControlCentre = Color(rgba: 0x1F2025FF)
 
         // The label on a slider filled with the colour of the light. One of the two always reaches 4.5:1.
-        static let onPaleLight = Color(light: 0x000000FF, dark: 0x000000FF)
-        static let onDeepLight = Color(light: 0xFFFFFFFF, dark: 0xFFFFFFFF)
+        static let onPaleLight = Color(rgba: 0x000000FF)
+        static let onDeepLight = Color(rgba: 0xFFFFFFFF)
     }
 
-    /// The wall behind the strip. It is a picture of light in a dark room, so it is the same in both themes.
+    enum Gradients {
+        static let heroSky = LinearGradient(
+            colors: [Color(light: 0xD2E5FFFF, dark: 0x1A2645FF), Color(light: 0xFFF9EEFF, dark: 0x121318FF)],
+            startPoint: .top, endPoint: .bottom
+        )
+
+        static let night = LinearGradient(colors: [Wall.top, Wall.bottom], startPoint: .top, endPoint: .bottom)
+
+        static func flat(_ color: Color) -> LinearGradient { LinearGradient(colors: [color], startPoint: .top, endPoint: .bottom) }
+
+        /// A soft colour rising from the lower edge of a cloud card. The words above stay on plain cloud.
+        static func bentoWash(_ signal: Color) -> LinearGradient {
+            LinearGradient(
+                stops: [
+                    .init(color: signal.opacity(0), location: 0.42),
+                    .init(color: signal.opacity(0.20), location: 0.88),
+                    .init(color: signal.opacity(0.40), location: 1),
+                ],
+                startPoint: .top, endPoint: .bottom
+            )
+        }
+    }
+
+    /// The wall behind the strip. It is a picture of light in a dark room, so it is the same night indigo in both themes.
     /// What lies on it uses the dark values of `Colors`, see `onLitWall()`.
     enum Wall {
-        static let top = Color(light: 0x1D1D1FFF, dark: 0x1D1D1FFF)
-        static let bottom = Color(light: 0x141416FF, dark: 0x141416FF)
-        static let tape = Color(light: 0xE4E3DCFF, dark: 0xE4E3DCFF)
-        static let copper = Color(light: 0xC0844AFF, dark: 0xC0844AFF)
-        static let housing = Color(light: 0xFFFFFFFF, dark: 0xFFFFFFFF)
-        static let unlitLens = Color(light: 0x8F8F8FFF, dark: 0x8F8F8FFF)
-        static let gleam = Color(light: 0xFFFFFFFF, dark: 0xFFFFFFFF)
-        static let shade = Color(light: 0x000000FF, dark: 0x000000FF)
+        static let top = Color(rgba: 0x1B2240FF)
+        static let bottom = Color(rgba: 0x131726FF)
+        static let tape = Color(rgba: 0xE4E3DCFF)
+        static let copper = Color(rgba: 0xC0844AFF)
+        static let housing = Color(rgba: 0xFFFFFFFF)
+        static let unlitLens = Color(rgba: 0x8F8F8FFF)
+        static let gleam = Color(rgba: 0xFFFFFFFF)
+        static let shade = Color(rgba: 0x000000FF)
     }
 
     enum Radius {
+        static let tile: CGFloat = 8
         static let row: CGFloat = 12
-        static let card: CGFloat = 14
-        static let list: CGFloat = 16
-        static let panel: CGFloat = 18
-        static let window: CGFloat = 20
-        static let bar: CGFloat = 26
+        static let media: CGFloat = 18
+        static let card: CGFloat = 24
+        static let nav: CGFloat = 32
     }
 
     enum Motion {
         /// Presses, and anything that answers a touch.
         static let press = Animation.timingCurve(0.23, 1, 0.32, 1, duration: 0.16)
         /// A selection sliding to its new place.
-        static let slide = Animation.timingCurve(0.32, 0.72, 0, 1, duration: 0.28)
+        static let slide = Animation.timingCurve(0.32, 0.72, 0, 1, duration: 0.30)
+        static let ring = Animation.timingCurve(0.32, 0.72, 0, 1, duration: 0.52)
         /// Used instead of the others with Reduce Motion.
-        static let fade = Animation.easeOut(duration: 0.2)
+        static let fade = Animation.easeOut(duration: 0.18)
     }
 }
 
@@ -163,14 +164,14 @@ enum DS {
 
 /// The system font at Dynamic Type sizes. Titles are set tighter.
 enum TextRole {
-    case hero, figure, title, heading, row, body, secondary, caption
+    case hero, metric, title, heading, row, body, secondary, caption
 
     var font: Font {
         switch self {
         // The weight is set apart from the style, because widgets drop it from `.system(_:weight:)`.
         case .hero: .largeTitle.weight(.semibold)
         // A large number, such as a time or a countdown.
-        case .figure: .title.weight(.semibold).monospacedDigit()
+        case .metric: .title.weight(.semibold).monospacedDigit()
         case .title: .title2.weight(.semibold)
         case .heading: .headline.weight(.semibold)
         case .row: .body.weight(.medium)
@@ -182,8 +183,8 @@ enum TextRole {
 
     var tracking: CGFloat {
         switch self {
-        case .hero: -0.8
-        case .figure: -0.6
+        case .hero: -0.9
+        case .metric: -0.6
         case .title: -0.4
         case .heading: -0.2
         default: 0
@@ -214,46 +215,68 @@ struct GroupLabel: View {
 private struct Glass<S: InsettableShape>: ViewModifier {
     let shape: S
     let interactive: Bool
-    let carriesText: Bool
+    let backing: Color?
 
     @ViewBuilder func body(content: Content) -> some View {
         if #available(iOS 26, macOS 26, *) {
-            // Clear glass can't carry text over a bright light, so a panel has a layer of paper in it.
-            content.glassEffect(.regular.tint(carriesText ? DS.Colors.paper.opacity(0.45) : nil).interactive(interactive), in: shape)
+            // Clear glass can't carry text over a bright light, so a panel has a layer of its own colour in it.
+            content.glassEffect(.regular.tint(backing).interactive(interactive), in: shape)
         } else {
             // The shadow belongs to the glass. On `content` it would also fall from the words.
             content
-                .background { shape.fill(.regularMaterial).shadow(color: .black.opacity(0.18), radius: 17, y: 8) }
-                .overlay(shape.strokeBorder(DS.Colors.edge, lineWidth: 0.5))
+                .background { shape.fill(.regularMaterial).shadow(color: DS.Wall.shade.opacity(0.14), radius: 12, y: 4) }
+                .overlay(shape.strokeBorder(DS.Wall.gleam.opacity(0.36), lineWidth: 0.5))
         }
     }
 }
 
+private struct CloudCard: ViewModifier {
+    let wash: Color?
+    let radius: CGFloat
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        content
+            .background {
+                shape.fill(DS.Colors.cloud)
+                if let wash, !reduceTransparency, contrast == .standard { shape.fill(DS.Gradients.bentoWash(wash)) }
+            }
+            .overlay(shape.strokeBorder(DS.Colors.cloudEdge))
+    }
+}
+
 extension View {
-    /// For what floats: bars, menus and buttons over content. Never behind a list or a page of text.
-    func glass<S: InsettableShape>(in shape: S, interactive: Bool = false, carriesText: Bool = false) -> some View {
-        modifier(Glass(shape: shape, interactive: interactive, carriesText: carriesText))
+    /// For what floats: the dock, round buttons and labels over the light. Never behind a list or a page of text.
+    func glass<S: InsettableShape>(in shape: S, interactive: Bool = false, backing: Color? = nil) -> some View {
+        modifier(Glass(shape: shape, interactive: interactive, backing: backing))
     }
 
-    /// For what is read: a sheet of paper on the canvas.
-    func paperCard(radius: CGFloat = DS.Radius.card) -> some View {
+    /// For what is read or set: a sheet of paper lifted off the canvas.
+    func paperCard(radius: CGFloat = DS.Radius.media) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        return background { shape.fill(DS.Colors.paper).shadow(color: .black.opacity(0.06), radius: 8, y: 4) }
-            .overlay(shape.strokeBorder(DS.Colors.edge))
+        return background { shape.fill(DS.Colors.paper).shadow(color: DS.Colors.charcoal.opacity(0.07), radius: 10, y: 4) }
+            .overlay(shape.strokeBorder(DS.Colors.edge, lineWidth: 0.5))
+    }
+
+    /// A quiet tile without a border or shadow, with an optional soft colour at its lower edge.
+    func cloudCard(wash: Color? = nil, radius: CGFloat = DS.Radius.card) -> some View {
+        modifier(CloudCard(wash: wash, radius: radius))
     }
 
     /// A list, form or page on the canvas instead of the system's background.
-    func onCanvas() -> some View {
-        scrollContentBackground(.hidden).background(DS.Colors.canvas)
+    func onAppCanvas() -> some View {
+        scrollContentBackground(.hidden).background(DS.Colors.canvasApp)
     }
 
-    /// A label on the lit wall, which can be bright and dark at once.
+    /// A frosted label on the lit wall, which can be bright and dark at once.
     func wallChip() -> some View {
         lineLimit(1)
             .minimumScaleFactor(0.5)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 4)
-            .background(DS.Colors.paper.opacity(0.78), in: Capsule())
+            .padding(.horizontal, 11)
+            .padding(.vertical, 6)
+            .glass(in: Capsule(), backing: DS.Colors.night.opacity(0.62))
     }
 
     /// Text and controls on the lit wall. The wall is dark in both themes, so they always use the dark values.
@@ -283,7 +306,7 @@ private struct ChosenRing: ViewModifier {
 }
 
 extension View {
-    func pictureTile(radius: CGFloat = DS.Radius.card, isChosen: Bool = false) -> some View {
+    func pictureTile(radius: CGFloat = DS.Radius.media, isChosen: Bool = false) -> some View {
         modifier(ChosenRing(isChosen: isChosen, radius: radius))
     }
 }
@@ -358,14 +381,14 @@ private struct Capsuled: View {
 
     var body: some View {
         configuration.label
-            .font((size == .regular ? Font.body : .subheadline).weight(.semibold))
+            .font((size == .regular ? Font.body : .subheadline).weight(.medium))
             .foregroundStyle(label)
-            .padding(.horizontal, size == .regular ? 16 : 13)
+            .padding(.horizontal, size == .regular ? 20 : 14)
             .padding(.vertical, 4)
             .frame(maxWidth: fillsWidth ? .infinity : nil, minHeight: height)
             .background(isHovered && isEnabled ? hover : fill, in: Capsule())
             .contentShape(Rectangle().inset(by: -reach))
-            .opacity(!isEnabled ? 0.6 : configuration.isPressed && reduceMotion ? 0.8 : 1)
+            .opacity(!isEnabled ? 0.5 : configuration.isPressed && reduceMotion ? 0.82 : 1)
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
             .animation(DS.Motion.press, value: configuration.isPressed)
             .animation(.easeOut(duration: 0.15), value: isHovered)
@@ -428,7 +451,7 @@ struct PressStyle: ButtonStyle {
     }
 }
 
-/// A round button with an icon, at the end of a screen's title.
+/// A round glass button with an icon, at the end of a screen's title.
 struct CircleIconButton: View {
     var systemName: String
     var accessibilityLabel: String
@@ -437,11 +460,11 @@ struct CircleIconButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.system(size: 17, weight: .semibold))
+                .font(.system(size: 17, weight: .medium))
                 .foregroundStyle(DS.Colors.ink)
                 .frame(width: 44, height: 44)
-                .background(DS.Colors.tint, in: Circle())
                 .contentShape(Circle())
+                .glass(in: Circle(), interactive: true)
         }
         .buttonStyle(PressStyle())
         .accessibilityLabel(accessibilityLabel)
@@ -533,8 +556,8 @@ struct SegmentedControl<Selection: Hashable>: View {
                     .background {
                         if isChosen {
                             Capsule()
-                                .fill(DS.Colors.segment)
-                                .shadow(color: .black.opacity(0.15), radius: 1, y: 1)
+                                .fill(DS.Colors.thumb)
+                                .shadow(color: DS.Colors.charcoal.opacity(0.14), radius: 2, y: 1)
                                 .matchedGeometryEffect(id: "chosen", in: space)
                         }
                     }
@@ -544,7 +567,7 @@ struct SegmentedControl<Selection: Hashable>: View {
                 .accessibilityAddTraits(isChosen ? .isSelected : [])
             }
         }
-        .padding(2)
+        .padding(3)
         .background(DS.Colors.tint, in: Capsule())
     }
 
@@ -552,7 +575,7 @@ struct SegmentedControl<Selection: Hashable>: View {
     private static var height: CGFloat { 26 }
     private static var font: Font { .system(.body, weight: .medium) }
     #else
-    private static var height: CGFloat { 36 }
+    private static var height: CGFloat { 38 }
     private static var font: Font { .system(.subheadline, weight: .medium) }
     #endif
 }
@@ -682,7 +705,7 @@ struct Chip: View {
             .lineLimit(1)
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
-            .background(DS.Colors.fill, in: Capsule())
+            .background(DS.Colors.cloud, in: Capsule())
             .fixedSize()
     }
 }
@@ -717,41 +740,6 @@ struct WarningNote: View {
     }
 }
 
-/// The accents in a row.
-struct AccentPicker: View {
-    private let setting = AccentSetting.shared
-
-    #if os(macOS)
-    private let size: CGFloat = 22, target: CGFloat = 28
-    #else
-    private let size: CGFloat = 32, target: CGFloat = 44
-    #endif
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(Accent.allCases) { accent in
-                let isChosen = setting.choice == accent
-                Button { setting.choice = accent } label: {
-                    Circle()
-                        .fill(accent.fill)
-                        .padding(isChosen ? size * 0.17 : 0)
-                        .overlay(Circle().strokeBorder(accent.fill, lineWidth: size * 0.08).opacity(isChosen ? 1 : 0))
-                        .frame(width: size, height: size)
-                        .frame(maxWidth: .infinity, minHeight: target)
-                        .contentShape(Rectangle())
-                        .motion(DS.Motion.press, value: isChosen)
-                }
-                .buttonStyle(PressStyle())
-                .help(accent.name)
-                .accessibilityLabel(accent.name)
-                .accessibilityAddTraits(isChosen ? .isSelected : [])
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Accent colour")
-    }
-}
-
 /// A round sample of a colour of light, flat and in full colour.
 struct LightDot: View {
     var colour: Color
@@ -767,9 +755,368 @@ struct LightDot: View {
     }
 }
 
+// MARK: - Glass Charts
+
+/// Data item for GlassDonutChart (replaces static 2D donut/pie slices).
+struct GlassDonutSlice: Identifiable, Hashable {
+    let id: String
+    let label: String
+    let value: Double
+    let formattedValue: String
+    let color: Color
+    let highlight: Color
+
+    init(id: String? = nil, label: String, value: Double, formattedValue: String, color: Color, highlight: Color? = nil) {
+        self.id = id ?? label
+        self.label = label
+        self.value = max(0, value)
+        self.formattedValue = formattedValue
+        self.color = color
+        self.highlight = highlight ?? color.opacity(0.72)
+    }
+
+    func hash(into hasher: inout Hasher) { hasher.combine(id) }
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
+}
+
+/// 6-layer interactive 3D glassy segmented donut chart (replaces flat 2D donut/pie charts).
+struct GlassDonutChart: View {
+    let slices: [GlassDonutSlice]
+    let title: String
+    let totalText: String
+    var unit: String = ""
+    var lineWidth: CGFloat = 24
+    var gap: CGFloat = 6
+    var nocturnal: Bool = false
+
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var selectedID: String?
+    @State private var appeared = false
+
+    private var isDark: Bool { nocturnal || scheme == .dark }
+    private var total: Double { max(slices.reduce(0) { $0 + $1.value }, 0.0001) }
+
+    private var activeSlice: GlassDonutSlice? {
+        guard let selectedID else { return nil }
+        return slices.first { $0.id == selectedID }
+    }
+
+    private struct SegmentRange: Identifiable {
+        let slice: GlassDonutSlice
+        let start: Double
+        let end: Double
+        let share: Int
+        var id: String { slice.id }
+    }
+
+    private func ranges(radius: CGFloat) -> [SegmentRange] {
+        let circumference = max(2 * .pi * radius, 1)
+        let halfTrim = slices.count > 1 ? Double((lineWidth + gap) / circumference) / 2.0 : 0
+        var cursor = 0.0
+        return slices.map { slice in
+            let fraction = slice.value / total
+            let rawStart = cursor
+            let rawEnd = cursor + fraction
+            cursor = rawEnd
+            let mid = (rawStart + rawEnd) / 2.0
+            let hasRoom = fraction > halfTrim * 2.0 + 0.002
+            let from = slices.count > 1 ? (hasRoom ? rawStart + halfTrim : mid - 0.001) : 0
+            let to = slices.count > 1 ? (hasRoom ? rawEnd - halfTrim : mid + 0.001) : min(fraction, 1)
+            return SegmentRange(slice: slice, start: from, end: to, share: Int((fraction * 100).rounded()))
+        }
+    }
+
+    var body: some View {
+        GeometryReader { proxy in
+            let side = min(proxy.size.width, proxy.size.height)
+            let radius = max((side - lineWidth - 22) / 2, 24)
+            let segments = ranges(radius: radius)
+
+            ZStack {
+                // Layer 1: Frosted outer glass housing disc
+                Circle()
+                    .fill(isDark ? DS.Colors.nightCard.opacity(0.84) : Color.white.opacity(0.76))
+                    .overlay(Circle().strokeBorder(Color.white.opacity(isDark ? 0.20 : 0.85), lineWidth: 1))
+                    .shadow(color: Color.black.opacity(isDark ? 0.45 : 0.12), radius: 14, y: 5)
+
+                // Layer 2: Recessed grooved trough
+                Circle()
+                    .stroke(
+                        LinearGradient(
+                            colors: isDark
+                                ? [Color(rgba: 0x0B0F1CFF), Color(rgba: 0x262E47FF)]
+                                : [Color(rgba: 0xD5DEECFF), Color(rgba: 0xF5F8FDFF)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: lineWidth + 4
+                    )
+                    .frame(width: radius * 2, height: radius * 2)
+
+                // Layers 3–5: Caustic under-glow, volumetric optical glass arcs & specular bevel rims
+                ForEach(segments) { seg in
+                    let isSelected = selectedID == seg.id
+                    let isDimmed = selectedID != nil && !isSelected
+                    let progressEnd = appeared ? seg.end : seg.start
+
+                    ZStack {
+                        // Layer 3: Colored caustic under-glow
+                        Circle()
+                            .trim(from: seg.start, to: progressEnd)
+                            .stroke(seg.slice.color, style: StrokeStyle(lineWidth: lineWidth - 2, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                            .blur(radius: 7)
+                            .offset(y: 4)
+                            .opacity(isSelected ? 0.62 : 0.36)
+
+                        // Layer 4: Translucent volumetric glass body
+                        Circle()
+                            .trim(from: seg.start, to: progressEnd)
+                            .stroke(
+                                LinearGradient(
+                                    colors: [seg.slice.highlight, seg.slice.color],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
+                            )
+                            .rotationEffect(.degrees(-90))
+                            .opacity(0.92)
+
+                        // Layer 5a: Cylindrical top-left glossy bevel highlight
+                        Circle()
+                            .trim(from: seg.start, to: progressEnd)
+                            .stroke(
+                                LinearGradient(
+                                    colors: [.white.opacity(0.62), .white.opacity(0.08), .black.opacity(0.12), .white.opacity(0.24)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                style: StrokeStyle(lineWidth: lineWidth * 0.54, lineCap: .round)
+                            )
+                            .rotationEffect(.degrees(-90))
+
+                        // Layer 5b: Crisp specular outer rim catchlight
+                        Circle()
+                            .trim(from: seg.start, to: progressEnd)
+                            .stroke(
+                                LinearGradient(
+                                    colors: [.white.opacity(0.82), .white.opacity(0.10), .white.opacity(0.38)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                style: StrokeStyle(lineWidth: 1.5, lineCap: .round)
+                            )
+                            .frame(width: (radius + lineWidth * 0.30) * 2, height: (radius + lineWidth * 0.30) * 2)
+                            .rotationEffect(.degrees(-90))
+                    }
+                    .frame(width: radius * 2, height: radius * 2)
+                    .scaleEffect(isSelected && !reduceMotion ? 1.045 : 1.0)
+                    .opacity(isDimmed ? 0.42 : 1.0)
+                    .contentShape(Circle().trim(from: seg.start, to: seg.end).stroke(style: StrokeStyle(lineWidth: lineWidth + 10, lineCap: .round)).rotation(.degrees(-90)))
+                    .onTapGesture {
+                        withAnimation(reduceMotion ? DS.Motion.fade : DS.Motion.slide) {
+                            selectedID = (selectedID == seg.id) ? nil : seg.id
+                        }
+                    }
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityLabel("\(seg.slice.label), \(seg.slice.formattedValue), \(seg.share) percent")
+                }
+
+                // Layer 6: Frosted center glass medallion hub
+                let hubSize = max((radius - lineWidth / 2) * 1.62, 64)
+                Circle()
+                    .fill(
+                        RadialGradient(
+                            colors: isDark
+                                ? [Color(rgba: 0x262E47FF), Color(rgba: 0x151929FF)]
+                                : [.white, Color(rgba: 0xEEF3FAFF)],
+                            center: .topLeading,
+                            startRadius: 4,
+                            endRadius: hubSize
+                        )
+                    )
+                    .overlay(Circle().strokeBorder(Color.white.opacity(isDark ? 0.22 : 0.90), lineWidth: 1))
+                    .shadow(color: Color.black.opacity(isDark ? 0.35 : 0.10), radius: 10, y: 4)
+                    .frame(width: hubSize, height: hubSize)
+                    .overlay {
+                        VStack(spacing: 2) {
+                            Text(activeSlice?.label ?? title)
+                                .font(.caption)
+                                .fontWeight(.medium)
+                                .foregroundStyle(isDark ? Color(rgba: 0x9FA4B2FF) : DS.Colors.inkMuted)
+                                .lineLimit(1)
+                            Text(activeSlice?.formattedValue ?? totalText)
+                                .textRole(.metric)
+                                .foregroundStyle(isDark ? Color(rgba: 0xF4F6FAFF) : DS.Colors.ink)
+                                .contentTransition(.numericText())
+                            if let active = activeSlice {
+                                let pct = Int(((active.value / total) * 100).rounded())
+                                Text(unit.isEmpty ? "\(pct)%" : "\(unit) · \(pct)%")
+                                    .font(.caption2)
+                                    .fontWeight(.medium)
+                                    .foregroundStyle(isDark ? Color(rgba: 0x9FA4B2FF) : DS.Colors.inkMuted)
+                            } else if !unit.isEmpty {
+                                Text(unit)
+                                    .font(.caption2)
+                                    .fontWeight(.medium)
+                                    .foregroundStyle(isDark ? Color(rgba: 0x9FA4B2FF) : DS.Colors.inkMuted)
+                            }
+                        }
+                        .padding(8)
+                    }
+                    .onTapGesture {
+                        withAnimation(reduceMotion ? DS.Motion.fade : DS.Motion.slide) { selectedID = nil }
+                    }
+            }
+            .frame(width: side, height: side)
+            .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
+        }
+        .aspectRatio(1, contentMode: .fit)
+        .onAppear {
+            if reduceMotion { appeared = true }
+            else { withAnimation(DS.Motion.ring) { appeared = true } }
+        }
+    }
+}
+
+/// One value as a ring of coloured glass in a groove, with the number on its hub.
+struct GlassRingMedallion: View {
+    /// 0...1
+    let progress: Double
+    let valueText: String
+    let label: String
+    let color: Color
+    var highlight: Color? = nil
+    var lineWidth: CGFloat = 14
+    /// Always dark, with 24 ticks in the groove, for a dial on the night.
+    var nocturnal = false
+    /// Off for rings too small to hold a number. The number is then beside the ring.
+    var showsValue = true
+    var valueRole = TextRole.heading
+
+    @Environment(\.colorScheme) private var scheme
+    private var isDark: Bool { nocturnal || scheme == .dark }
+    private var end: Double { min(max(progress, 0), 1) }
+
+    var body: some View {
+        ZStack {
+            // The housing
+            Circle()
+                .fill(isDark ? DS.Colors.nightCard.opacity(0.84) : DS.Wall.gleam.opacity(0.74))
+                .overlay(Circle().strokeBorder(DS.Wall.gleam.opacity(isDark ? 0.24 : 0.88), lineWidth: 1))
+                .shadow(color: DS.Wall.shade.opacity(isDark ? 0.42 : 0.10), radius: lineWidth * 0.85, y: lineWidth * 0.3)
+
+            // The groove: darker at its upper lip
+            Circle()
+                .stroke(LinearGradient(
+                    colors: isDark ? [Color(rgba: 0x0B0F1CFF), Color(rgba: 0x262E47FF)] : [Color(rgba: 0xD5DEECFF), Color(rgba: 0xEDF2FAFF)],
+                    startPoint: .top, endPoint: .bottom
+                ), lineWidth: lineWidth + 3)
+                .padding(lineWidth * 0.9)
+            if nocturnal { ticks }
+
+            // The colour it casts on the groove
+            arc(DS.Gradients.flat(color), width: max(lineWidth - 2, 1))
+                .blur(radius: lineWidth * 0.43)
+                .offset(y: lineWidth * 0.21)
+                .opacity(0.42)
+
+            // The glass, then the light on its ridge
+            arc(LinearGradient(colors: [highlight ?? color.mix(with: DS.Wall.gleam, by: 0.3), color], startPoint: .topLeading, endPoint: .bottomTrailing), width: lineWidth)
+            arc(LinearGradient(colors: [DS.Wall.gleam.opacity(0.65), DS.Wall.gleam.opacity(0), DS.Wall.gleam.opacity(0.22)], startPoint: .topLeading, endPoint: .bottomTrailing), width: lineWidth * 0.46)
+
+            if showsValue {
+                VStack(spacing: 1) {
+                    Text(valueText)
+                        .textRole(valueRole)
+                        .monospacedDigit()
+                        .foregroundStyle(isDark ? Color(rgba: 0xF4F6FAFF) : DS.Colors.ink)
+                    Text(label)
+                        .font(.caption2.weight(.medium))
+                        .monospacedDigit()
+                        .foregroundStyle(isDark ? Color(rgba: 0xB4B9C7FF) : DS.Colors.inkMuted)
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .padding(lineWidth * 2)
+            }
+        }
+        .aspectRatio(1, contentMode: .fit)
+        .motion(DS.Motion.ring, value: end)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityValue(valueText)
+    }
+
+    private func arc(_ paint: LinearGradient, width: CGFloat) -> some View {
+        Circle()
+            .trim(from: 0, to: end)
+            .rotation(.degrees(-90))
+            .stroke(paint, style: StrokeStyle(lineWidth: width, lineCap: .round))
+            .padding(lineWidth * 0.9)
+            // A round cap would still show a dot at nothing.
+            .opacity(end > 0 ? 1 : 0)
+    }
+
+    private var ticks: some View {
+        GeometryReader { proxy in
+            let side = min(proxy.size.width, proxy.size.height)
+            ForEach(0..<24, id: \.self) { index in
+                Capsule()
+                    .fill(DS.Wall.gleam.opacity(index % 6 == 0 ? 0.42 : 0.18))
+                    .frame(width: 1.5, height: lineWidth * 0.42)
+                    .offset(y: -(side / 2 - lineWidth * 0.9))
+                    .rotationEffect(.degrees(Double(index) * 15))
+                    .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
+            }
+        }
+    }
+}
+
+/// A level as a row of glass ticks.
+struct SegmentedEnergyBar: View {
+    /// 0...1
+    let progress: Double
+    var segments = 24
+    var fill: Color = DS.Colors.sigRecovery
+    var height: CGFloat = 20
+    var spacing: CGFloat = 3
+
+    private var level: Double { min(max(progress, 0), 1) }
+    /// Anything above nothing lights the first tick.
+    private var filled: Int { level > 0 ? max(1, Int((level * Double(segments)).rounded())) : 0 }
+
+    var body: some View {
+        HStack(spacing: spacing) {
+            ForEach(0..<segments, id: \.self) { index in
+                Capsule()
+                    .fill(index < filled ? fill : DS.Colors.selection)
+                    .overlay {
+                        if index < filled {
+                            Capsule().fill(LinearGradient(colors: [DS.Wall.gleam.opacity(0.5), DS.Wall.gleam.opacity(0), DS.Wall.shade.opacity(0.08)],
+                                                          startPoint: .top, endPoint: .bottom))
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .frame(height: height)
+        .accessibilityElement(children: .ignore)
+        .accessibilityValue("\(Int((level * 100).rounded())) percent")
+    }
+}
+
 // MARK: - Colour
 
 extension Color {
+    /// RGBA hex that is the same in both appearances.
+    init(rgba: UInt32) {
+        self.init(.sRGB, red: Double(rgba >> 24 & 0xFF) / 255, green: Double(rgba >> 16 & 0xFF) / 255,
+                  blue: Double(rgba >> 8 & 0xFF) / 255, opacity: Double(rgba & 0xFF) / 255)
+    }
+
     /// RGBA hex for the light and dark appearance, and for Increase Contrast where it differs.
     init(light: UInt32, dark: UInt32, highContrast: (light: UInt32, dark: UInt32)? = nil) {
         #if canImport(UIKit)

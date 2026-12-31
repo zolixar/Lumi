@@ -36,8 +36,10 @@ struct Swatch: Identifiable, Hashable, Sendable {
         hues, row("soft ", saturation: 0.7), row("pale ", saturation: 0.4), whites,
     ]
 
+    static let customName = "Custom colour"
+
     static func name(for rgb: RGB) -> String {
-        grid.joined().first { $0.rgb == rgb }?.name ?? "Custom colour"
+        grid.joined().first { $0.rgb == rgb }?.name ?? customName
     }
 }
 

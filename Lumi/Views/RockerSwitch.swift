@@ -19,10 +19,10 @@ struct RockerSwitch: View {
                     Circle().strokeBorder(lineWidth: 2.5).frame(width: 13, height: 13)
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: DS.Radius.panel - 10, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: DS.Radius.media - 8, style: .continuous))
             .padding(10)
             .background {
-                RoundedRectangle(cornerRadius: DS.Radius.panel, style: .continuous)
+                RoundedRectangle(cornerRadius: DS.Radius.media, style: .continuous)
                     .fill(DS.Colors.paper)
                     .strokeBorder(DS.Colors.edge)
             }
@@ -38,7 +38,7 @@ struct RockerSwitch: View {
     /// The half that is pushed in lies in shade.
     private func half(isPressedIn: Bool, @ViewBuilder mark: () -> some View) -> some View {
         Rectangle()
-            .fill(isPressedIn ? DS.Colors.canvas : DS.Colors.mat)
+            .fill(isPressedIn ? DS.Colors.canvasApp : DS.Colors.mat)
             .overlay { mark().foregroundStyle(isPressedIn ? DS.Colors.ink : DS.Colors.inkMuted) }
     }
 }

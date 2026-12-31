@@ -1,10 +1,38 @@
 import SwiftUI
 
-/// The title shared by the four screens after Home, with a small live picture of the strip.
-struct RoomScreen<Trailing: View, Content: View>: View {
+/// The title shared by the four screens, with a small live picture of the strip and the way to Settings.
+struct RoomScreen<Content: View>: View {
     var title: String
-    @ViewBuilder var trailing: Trailing
+    /// Home shows the light itself, right below its title.
+    var showsStatus = true
     @ViewBuilder var content: Content
+    @Environment(Router.self) private var router
+
+    var body: some View {
+        content
+            .safeAreaBar(edge: .top, spacing: 0) {
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(title)
+                            .textRole(.hero)
+                            .foregroundStyle(DS.Colors.ink)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                            .accessibilityAddTraits(.isHeader)
+                        if showsStatus { LiveStatusRow() }
+                    }
+                    Spacer(minLength: 8)
+                    CircleIconButton(systemName: "gearshape", accessibilityLabel: "Settings") { router.showsSettings = true }
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+                .padding(.bottom, 10)
+            }
+            .background(DS.Colors.canvasApp.ignoresSafeArea())
+    }
+}
+
+private struct LiveStatusRow: View {
     @State private var strip = StripController.shared
     @State private var mac = MacLink.shared
     @State private var presets = PresetStore.shared
@@ -21,35 +49,6 @@ struct RoomScreen<Trailing: View, Content: View>: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title)
-                        .textRole(.hero)
-                        .foregroundStyle(DS.Colors.ink)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                        .accessibilityAddTraits(.isHeader)
-
-                    liveStatusRow
-                }
-                Spacer(minLength: 8)
-                trailing
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 12)
-            .padding(.bottom, 12)
-            .overlay(alignment: .bottom) {
-                Rectangle().fill(DS.Colors.hairline).frame(height: 0.5)
-            }
-
-            content
-        }
-        .background(DS.Colors.canvas.ignoresSafeArea())
-    }
-
-    @ViewBuilder
-    private var liveStatusRow: some View {
         if let note {
             HStack(spacing: 6) {
                 StatusDot(isActive: mac.isMovieOn || Lights.isRelayingViaMac)
@@ -60,18 +59,12 @@ struct RoomScreen<Trailing: View, Content: View>: View {
         } else {
             HStack(spacing: 8) {
                 MiniStripIndicator(light: displayedLight, isLit: isLit)
-                Text(liveSummary)
+                Text(isLit ? "\(displayedLight.look.name(in: presets.presets)) · \(displayedLight.brightness)%" : "Strip off")
                     .textRole(.secondary)
                     .monospacedDigit()
                     .foregroundStyle(DS.Colors.inkMuted)
             }
         }
-    }
-
-    private var liveSummary: String {
-        guard isLit else { return "Strip off" }
-        let name = presets.presets.first { $0.look.matches(displayedLight.look) }?.name ?? displayedLight.look.name
-        return "\(name) · \(displayedLight.brightness)%"
     }
 
     /// Explains why controls are unavailable or relayed. The Home screen has the full explanation.
@@ -105,20 +98,14 @@ private struct MiniStripIndicator: View {
         }
         .padding(.horizontal, 7)
         .padding(.vertical, 4)
-        .background(DS.Wall.top, in: Capsule())
+        .background(DS.Wall.bottom, in: Capsule())
         .overlay(Capsule().strokeBorder(DS.Colors.edge))
         .accessibilityHidden(true)
     }
 }
 
-extension RoomScreen where Trailing == EmptyView {
-    init(title: String, @ViewBuilder content: () -> Content) {
-        self.init(title: title, trailing: { EmptyView() }, content: content)
-    }
-}
-
 extension View {
-    func panel(radius: CGFloat = DS.Radius.panel) -> some View {
+    func panel(radius: CGFloat = DS.Radius.media) -> some View {
         padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .paperCard(radius: radius)
@@ -131,27 +118,43 @@ struct ModeTile: View {
     var symbol: String
     var sample: LookSample
     var isOn: Bool
-    /// Room kept free beside the name, for an overlay button on top of the tile.
-    var trailingSpace: CGFloat = 0
-    var cornerRadius: CGFloat = DS.Radius.card
+    /// What kind of light it is, under the name.
+    var cue: String?
+    var isInWidget = false
+    var cornerRadius: CGFloat = DS.Radius.media
 
     var body: some View {
         sample
             .overlay(alignment: .topLeading) {
-                if isOn {
-                    OnBadge()
-                        .padding(.top, 28)
-                        .padding(.leading, 10)
+                HStack(spacing: 5) {
+                    if isOn { OnBadge() }
+                    if isInWidget {
+                        Text("Widget")
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(DS.Colors.ink)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(DS.Colors.night.opacity(0.72), in: Capsule())
+                    }
                 }
+                .padding(.top, 30)
+                .padding(.leading, 10)
             }
             .overlay(alignment: .bottomLeading) {
-                Label(name, systemImage: symbol)
-                    .textRole(.heading)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .foregroundStyle(DS.Colors.ink)
-                    .padding(12)
-                    .padding(.trailing, trailingSpace)
+                VStack(alignment: .leading, spacing: 1) {
+                    Label(name, systemImage: symbol)
+                        .textRole(.heading)
+                        .foregroundStyle(DS.Colors.ink)
+                    if let cue {
+                        Text(cue)
+                            .textRole(.caption)
+                            .monospacedDigit()
+                            .foregroundStyle(DS.Colors.inkMutedOnGlass)
+                    }
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .padding(12)
             }
             .onLitWall()
             .pictureTile(radius: cornerRadius, isChosen: isOn)
@@ -161,50 +164,69 @@ struct ModeTile: View {
     }
 }
 
-struct PercentSlider: View {
-    enum Kind { case brightness, speed, intensity, floor }
-    var kind: Kind
-    @Binding var value: Int
-    /// The colour of the light this slider dims. The others are grey.
-    var light: Color? = nil
-
-    private var title: String {
-        switch kind {
-        case .brightness: "Brightness"
-        case .speed: "Speed"
-        case .intensity: "Colour intensity"
-        case .floor: "Dark scene floor"
-        }
-    }
-
-    private var icon: String {
-        switch kind {
-        case .brightness: "sun.max.fill"
-        case .speed: "hare.fill"
-        case .intensity: "drop.fill"
-        case .floor: "moon.fill"
-        }
-    }
-
-    private var range: ClosedRange<Int> {
-        switch kind {
-        case .brightness: 1...100
-        case .speed, .intensity: 0...100
-        case .floor: 0...25
-        }
-    }
+/// Sunrise and sunset are worked out for a place. Without one, this says which place stands in, and lets you choose yours.
+struct SolarCityPrompt: View {
+    var action: () -> Void
 
     var body: some View {
-        LuminousSlider(
-            title: title,
-            icon: icon,
-            lightColour: light,
-            range: range,
-            value: $value,
-            valueLabel: { v in
-                if kind == .floor && v == 0 { return "Off" }
-                return "\(v)%"
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Image(systemName: "mappin.and.ellipse").accessibilityHidden(true)
+                Text("No city set. Sunrise and sunset use the sun in \(SolarLocation.fallback.name) until you choose yours.")
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-        )
+            .textRole(.secondary)
+            .foregroundStyle(DS.Colors.ink)
+            Button("Set your city", action: action)
+                .buttonStyle(SecondaryButtonStyle(size: .compact))
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cloudCard(radius: DS.Radius.media)
+    }
+}
+
+/// Closes a sheet. A page pushed inside one has its back button instead.
+private struct DoneButton: ViewModifier {
+    var action: () -> Void
+    @Environment(\.isPushed) private var isPushed
+    @Environment(\.dismiss) private var dismiss
+
+    func body(content: Content) -> some View {
+        // Sheets don't take on the switches of the screen below.
+        content.toggleStyle(InkToggleStyle()).toolbar {
+            if !isPushed {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done", systemImage: "xmark") {
+                        action()
+                        dismiss()
+                    }
+                    .labelStyle(.iconOnly)
+                    .tint(DS.Colors.ink)
+                    .accessibilityLabel("Done")
+                }
+            }
+        }
+    }
+}
+
+extension EnvironmentValues {
+    /// True for a page opened from Settings, false for the same page as a sheet of its own.
+    @Entry var isPushed = false
+}
+
+extension View {
+    func doneButton(_ action: @escaping () -> Void = {}) -> some View { modifier(DoneButton(action: action)) }
+}
+
+extension Look {
+    /// "85%", "Effect · 70%" or "Living light · 85%".
+    var cue: String {
+        switch mode {
+        case .colour: "\(brightness)%"
+        case .effect: "\(effect.style.rawValue) · \(brightness)%"
+        case .scene: "Living light · \(brightness)%"
+        }
     }
 }

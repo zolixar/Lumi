@@ -3,82 +3,64 @@ import SwiftUI
 struct AutomationEditor: View {
     @State var automation: Automation
     var isNew: Bool
+    @State private var presets = PresetStore.shared
     @State private var showsLocation = false
+    @State private var location = SolarLocation.load()
     @Environment(\.dismiss) private var dismiss
-
-    private var solarLocation: SolarLocation? { SolarLocation.load() }
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         NavigationStack {
-            Form {
-                Group {
-                    Section {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    VStack(alignment: .leading, spacing: 14) {
                         TextField("Name, such as Evening", text: $automation.name)
-                            .textRole(.row)
+                            .textRole(.body)
+                            .field()
                         days
-                            .padding(.vertical, 4)
                     }
+                    .panel()
 
-                    Section {
-                        Picker("When", selection: $automation.startAnchor) {
-                            Text("Clock time").tag(Automation.TimeAnchor.fixed)
-                            Text("Sunrise").tag(Automation.TimeAnchor.sunrise)
-                            Text("Sunset").tag(Automation.TimeAnchor.sunset)
-                        }
-                        .pickerStyle(.segmented)
-
-                        if automation.startAnchor == .fixed {
-                            DatePicker("Time", selection: time($automation.start), displayedComponents: .hourAndMinute)
-                        } else {
-                            offsetRow(anchor: automation.startAnchor, offset: $automation.startOffset, resolved: automation.resolvedStart())
-                        }
+                    section("Turn on", footer: solarNote(automation.startAnchor)) {
+                        timing(anchor: $automation.startAnchor, fixed: $automation.start, offset: $automation.startOffset,
+                               resolved: automation.resolvedStart(location: location))
+                        divider
                         lookLink("Turn on with", $automation.startLook)
-                    } header: {
-                        Text("Turn on")
-                    } footer: {
-                        if automation.startAnchor != .fixed {
-                            solarFooter
-                        }
                     }
 
-                    Section {
-                        Picker("At the end", selection: $automation.ending) {
-                            Text("Turn off").tag(Automation.Ending.off)
-                            Text("Change the light").tag(Automation.Ending.change)
-                            Text("Leave it on").tag(Automation.Ending.nothing)
-                        }
+                    // Below the choice that brings it up, so nothing moves under the finger.
+                    if location == nil, automation.startAnchor != .fixed {
+                        SolarCityPrompt { showsLocation = true }
+                    }
+
+                    section("End", footer: automation.endsNextDay ? "Ends the next day." : nil) {
+                        SegmentedControl(options: [
+                            .init(value: Automation.Ending.off, title: "Turn off"),
+                            .init(value: Automation.Ending.change, title: "Change"),
+                            .init(value: Automation.Ending.nothing, title: "Leave on"),
+                        ], selection: $automation.ending)
                         if automation.ending != .nothing {
-                            Picker("When", selection: $automation.endAnchor) {
-                                Text("Clock time").tag(Automation.TimeAnchor.fixed)
-                                Text("Sunrise").tag(Automation.TimeAnchor.sunrise)
-                                Text("Sunset").tag(Automation.TimeAnchor.sunset)
-                            }
-                            .pickerStyle(.segmented)
-
-                            if automation.endAnchor == .fixed {
-                                DatePicker("Time", selection: time($automation.end), displayedComponents: .hourAndMinute)
-                            } else {
-                                offsetRow(anchor: automation.endAnchor, offset: $automation.endOffset, resolved: automation.resolvedEnd())
-                            }
+                            timing(anchor: $automation.endAnchor, fixed: $automation.end, offset: $automation.endOffset,
+                                   resolved: automation.resolvedEnd(location: location))
                         }
-                        if automation.ending == .change { lookLink("Change to", $automation.endLook) }
-                    } header: {
-                        Text("End")
-                    } footer: {
-                        if automation.endsNextDay { Text("Ends the next day.") }
+                        if automation.ending == .change {
+                            divider
+                            lookLink("Change to", $automation.endLook)
+                        }
                     }
 
-                    Section {
-                        Picker("Gradual fade", selection: $automation.fadeMinutes) {
-                            Text("Instant").tag(0)
-                            Text("5 minutes").tag(5)
-                            Text("15 minutes").tag(15)
-                            Text("30 minutes").tag(30)
-                        }
-                    } header: {
-                        Text("Transition")
-                    } footer: {
-                        Text("Gradual fades smoothly ramp brightness and colour when run by your Mac or while Lumi is open.")
+                    if location == nil, automation.startAnchor == .fixed, automation.usesSolarAnchor {
+                        SolarCityPrompt { showsLocation = true }
+                    }
+
+                    section("Gradual fade", footer: "Brightness and colour ramp smoothly when your Mac runs this, or while Lumi is open.") {
+                        SegmentedControl(options: [
+                            .init(value: 0, title: "Instant"),
+                            .init(value: 5, title: "5 min"),
+                            .init(value: 15, title: "15 min"),
+                            .init(value: 30, title: "30 min"),
+                        ], selection: $automation.fadeMinutes)
+                        .monospacedDigit()
                     }
 
                     if !isNew {
@@ -86,13 +68,13 @@ struct AutomationEditor: View {
                             AutomationStore.shared.delete(automation)
                             dismiss()
                         }
-                        .foregroundStyle(DS.Colors.alert)
+                        .buttonStyle(SecondaryButtonStyle(fillsWidth: true, isDestructive: true))
                     }
                 }
-                .listRowBackground(DS.Colors.paper)
-                .listRowSeparatorTint(DS.Colors.hairline)
+                .padding(20)
             }
-            .onCanvas()
+            .onAppCanvas()
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle(isNew ? "New automation" : "Edit automation")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -108,22 +90,72 @@ struct AutomationEditor: View {
                     .disabled(automation.days.isEmpty)
                 }
             }
-            .sheet(isPresented: $showsLocation) {
+            .sheet(isPresented: $showsLocation, onDismiss: { location = SolarLocation.load() }) {
                 NavigationStack { LocationSettingsView() }
             }
         }
     }
 
-    private func offsetRow(anchor: Automation.TimeAnchor, offset: Binding<Int>, resolved: Int) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Stepper(value: offset, in: -90...90, step: 5) {
-                HStack {
-                    Text(offsetLabel(anchor: anchor, offset: offset.wrappedValue))
-                    Spacer()
-                    Text(Automation.time(resolved))
-                        .textRole(.row)
-                        .monospacedDigit()
-                        .foregroundStyle(DS.Colors.ink)
+    private func section(_ title: String, footer: String? = nil, @ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            GroupLabel(title: title).padding(.horizontal, 4)
+            VStack(alignment: .leading, spacing: 14) { content() }.panel()
+            if let footer {
+                Text(footer)
+                    .textRole(.caption)
+                    .monospacedDigit()
+                    .foregroundStyle(DS.Colors.inkMuted)
+                    .padding(.horizontal, 4)
+            }
+        }
+    }
+
+    private var divider: some View { Rectangle().fill(DS.Colors.hairline).frame(height: 0.5) }
+
+    // MARK: When
+
+    @ViewBuilder
+    private func timing(anchor: Binding<Automation.TimeAnchor>, fixed: Binding<Int>, offset: Binding<Int>, resolved: Int) -> some View {
+        SegmentedControl(options: [
+            .init(value: Automation.TimeAnchor.fixed, title: "Clock time"),
+            .init(value: Automation.TimeAnchor.sunrise, title: "Sunrise"),
+            .init(value: Automation.TimeAnchor.sunset, title: "Sunset"),
+        ], selection: anchor)
+
+        if anchor.wrappedValue == .fixed {
+            DatePicker("Time", selection: time(fixed), displayedComponents: .hourAndMinute)
+                .textRole(.row)
+                .foregroundStyle(DS.Colors.ink)
+        } else {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 6) {
+                    ForEach([-30, -15, 0, 15, 30], id: \.self) { minutes in
+                        let isChosen = offset.wrappedValue == minutes
+                        Button { offset.wrappedValue = minutes } label: {
+                            Text(minutes == 0 ? "0" : minutes < 0 ? "−\(-minutes)m" : "+\(minutes)m")
+                                .textRole(.secondary, weight: .medium)
+                                .monospacedDigit()
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.6)
+                                .foregroundStyle(isChosen ? DS.Colors.onSignal : DS.Colors.ink)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .background(isChosen ? DS.Colors.signal : DS.Colors.tint, in: Capsule())
+                        }
+                        .buttonStyle(PressStyle())
+                        .accessibilityLabel(offsetLabel(anchor: anchor.wrappedValue, offset: minutes))
+                        .accessibilityAddTraits(isChosen ? .isSelected : [])
+                    }
+                }
+                Stepper(value: offset, in: -90...90, step: 5) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(Automation.time(resolved))
+                            .textRole(.heading)
+                            .foregroundStyle(DS.Colors.ink)
+                        Text(offsetLabel(anchor: anchor.wrappedValue, offset: offset.wrappedValue))
+                            .textRole(.caption)
+                            .foregroundStyle(DS.Colors.inkMuted)
+                    }
+                    .monospacedDigit()
                 }
             }
         }
@@ -135,14 +167,9 @@ struct AutomationEditor: View {
         return offset < 0 ? "\(abs(offset)) min before \(word)" : "\(offset) min after \(word)"
     }
 
-    @ViewBuilder
-    private var solarFooter: some View {
-        if let loc = solarLocation {
-            Text("Calculated offline for \(loc.name). Today’s start: \(Automation.time(automation.resolvedStart())).")
-        } else {
-            Button("Set your city for accurate sunrise & sunset") { showsLocation = true }
-                .font(.footnote)
-        }
+    private func solarNote(_ anchor: Automation.TimeAnchor) -> String? {
+        guard anchor != .fixed, let location else { return nil }
+        return "Worked out on this iPhone for \(location.name)."
     }
 
     private var days: some View {
@@ -172,27 +199,33 @@ struct AutomationEditor: View {
         Binding(get: { Automation.date(minutes.wrappedValue) }, set: { minutes.wrappedValue = Automation.minutes($0) })
     }
 
+    // MARK: Which light
+
     private func lookLink(_ title: String, _ look: Binding<Look>) -> some View {
         NavigationLink {
             LookPage(title: title, look: look)
         } label: {
-            LabeledContent("Light") {
-                HStack(spacing: 8) {
-                    Text(look.wrappedValue.name)
-                        .textRole(.body)
-                    LEDChip(colour: look.wrappedValue.colours[0].color).frame(width: 24, height: 24)
+            HStack(spacing: 12) {
+                LEDChip(colour: look.wrappedValue.colours[0].color).frame(width: 28, height: 28)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(look.wrappedValue.name(in: presets.presets))
+                        .textRole(.row)
+                        .foregroundStyle(DS.Colors.ink)
+                    Text(look.wrappedValue.cue)
+                        .textRole(.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(DS.Colors.inkMuted)
                 }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.system(.footnote, weight: .semibold))
+                    .foregroundStyle(DS.Colors.inkMuted)
+                    .accessibilityHidden(true)
             }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
-    }
-}
-
-extension Look {
-    var name: String {
-        switch mode {
-        case .colour: Swatch.name(for: colour)
-        case .effect: effect.name
-        case .scene: scene.name
-        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel("Light: \(look.wrappedValue.name(in: presets.presets)), \(look.wrappedValue.cue)")
     }
 }

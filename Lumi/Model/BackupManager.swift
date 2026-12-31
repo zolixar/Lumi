@@ -1,6 +1,8 @@
 import CoreLocation
 import Foundation
+import CoreTransferable
 import Observation
+import UniformTypeIdentifiers
 
 /// Portable snapshot of user-created modes, automations, calibration, and solar location for backup/restore.
 struct LumiBackup: Codable, Sendable {
@@ -11,6 +13,7 @@ struct LumiBackup: Codable, Sendable {
     var calibration: RGBCalibration
     var swapGreenBlue: Bool
     var solarLocation: SolarLocation?
+    var quickColours: [RGB]? = nil
 
     @MainActor
     static func current() -> LumiBackup {
@@ -19,7 +22,8 @@ struct LumiBackup: Codable, Sendable {
             automations: AutomationStore.shared.automations,
             calibration: StripController.shared.calibration,
             swapGreenBlue: StripController.shared.swapGreenBlue,
-            solarLocation: SolarLocation.load()
+            solarLocation: SolarLocation.load(),
+            quickColours: QuickColourStore.shared.colours
         )
     }
 
@@ -30,6 +34,10 @@ struct LumiBackup: Codable, Sendable {
         StripController.shared.calibration = calibration
         StripController.shared.swapGreenBlue = swapGreenBlue
         SolarLocation.save(solarLocation)
+        if let quickColours, !quickColours.isEmpty {
+            QuickColourStore.shared.replaceAll(quickColours)
+        }
+        WidgetBridge.publish()
         Task { await MacLink.shared.syncAllQuietly() }
     }
 
@@ -44,6 +52,14 @@ struct LumiBackup: Codable, Sendable {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         return try decoder.decode(LumiBackup.self, from: data)
+    }
+}
+
+/// Sharing makes the JSON only when it is asked for.
+extension LumiBackup: Transferable {
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(contentType: .json) { try encode($0) } importing: { try decode($0) }
+            .suggestedFileName("Lumi-Backup.json")
     }
 }
 

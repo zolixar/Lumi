@@ -18,6 +18,7 @@ enum WidgetBridge {
             _ = MacLink.shared.remoteSleepTimerEndsAt
             _ = PresetStore.shared.presets
             _ = AutomationStore.shared.automations
+            _ = QuickColourStore.shared.colours
         } onChange: {
             Task { @MainActor in
                 start()
@@ -30,9 +31,6 @@ enum WidgetBridge {
         }
     }
 
-    /// The widgets show the accent too, and it isn't part of the snapshot.
-    static func redraw() { WidgetCenter.shared.reloadAllTimelines() }
-
     /// Call directly at the end of a background action, because iOS may suspend the app right after.
     static func publish(problem: String? = nil) {
         pending?.cancel()
@@ -42,7 +40,8 @@ enum WidgetBridge {
             presets: PresetStore.shared.presets,
             automations: AutomationStore.shared.automations,
             sleepTimerEndsAt: Lights.activeSleepTimerEndsAt,
-            macLiveColour: MacLink.shared.liveColour
+            macLiveColour: MacLink.shared.liveColour,
+            quickColours: QuickColourStore.shared.colours
         )
         if let problem { snapshot.problem = .init(text: problem, date: .now) }
         LiveActivityManager.shared.sync()

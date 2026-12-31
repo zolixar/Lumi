@@ -45,6 +45,7 @@ struct SyncConfigPayload: Codable, Equatable, Sendable {
     var swapGreenBlue: Bool?
     var circadianEnabled: Bool?
     var showFollowSun: Bool? = nil
+    var quickColours: [RGB]? = nil
 }
 
 /// How the iPhone app asks the Mac app to change movie mode, relay light commands, or sync data over LAN.

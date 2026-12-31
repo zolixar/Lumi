@@ -348,6 +348,7 @@ final class MovieMode {
             if let swap = config.swapGreenBlue { strip.swapGreenBlue = swap }
             if let showSun = config.showFollowSun { MacTriggers.shared.showFollowSun = showSun }
             if let circ = config.circadianEnabled { MacTriggers.shared.circadianEnabled = MacTriggers.shared.showFollowSun && circ }
+            if let quick = config.quickColours, !quick.isEmpty { QuickColourStore.shared.replaceAll(quick) }
 
         case .lightCommand:
             guard let payload = request.payload,

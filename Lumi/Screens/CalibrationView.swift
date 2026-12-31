@@ -3,7 +3,6 @@ import SwiftUI
 /// Live 3-channel white-balance tuner to neutralize green/blue casts common on 5050 RGB strips.
 struct CalibrationView: View {
     @State private var strip = StripController.shared
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         ScrollView {
@@ -52,18 +51,11 @@ struct CalibrationView: View {
             }
             .padding(20)
         }
-        .onCanvas()
+        .onAppCanvas()
         .navigationTitle("White balance")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Done") {
-                    Task { await MacLink.shared.syncConfigQuietly() }
-                    dismiss()
-                }
-                .fontWeight(.semibold)
-            }
-        }
+        .doneButton()
+        .onDisappear { Task { await MacLink.shared.syncConfigQuietly() } }
     }
 
     private func referenceButton(_ title: String, rgb: RGB) -> some View {
@@ -81,7 +73,7 @@ struct CalibrationView: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 10)
-            .background(DS.Colors.tint, in: RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous))
+            .background(DS.Colors.cloud, in: RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous))
         }
         .buttonStyle(PressStyle())
         .accessibilityAddTraits(active ? .isSelected : [])

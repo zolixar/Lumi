@@ -7,7 +7,6 @@ struct LookPicker: View {
     var showModeQuickPick: Bool = false
 
     @State private var presets = PresetStore.shared
-    @State private var kelvin: Double = 3200
     @Environment(\.self) private var environment
 
     var body: some View {
@@ -52,9 +51,8 @@ struct LookPicker: View {
                         set: { look.colour = RGB($0, in: environment) }
                     ), supportsOpacity: false)
                     .labelsHidden()
-                    .padding(6)
-                    .background(DS.Colors.paper, in: Circle())
-                    .overlay(Circle().strokeBorder(DS.Colors.edge))
+                    .frame(width: 44, height: 44)
+                    .background(DS.Colors.tint, in: Circle())
                 }
             }
 
@@ -62,7 +60,7 @@ struct LookPicker: View {
             case .colour:
                 VStack(spacing: 16) {
                     ColourGrid(selection: look.colour) { look.colour = $0 }
-                    KelvinSlider(kelvin: $kelvin) { look.colour = $0 }
+                    KelvinSlider(colour: look.colour) { look.colour = $0 }
                     PercentSlider(kind: .brightness, value: $look.brightness, light: look.colour.color)
                 }
                 .panel()
@@ -102,7 +100,7 @@ struct LookPicker: View {
                             .padding(11)
                             .paperCard()
                             .overlay {
-                                RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous)
+                                RoundedRectangle(cornerRadius: DS.Radius.media, style: .continuous)
                                     .strokeBorder(DS.Colors.signal, lineWidth: 2.5)
                                     .opacity(selected ? 1 : 0)
                             }
@@ -148,7 +146,7 @@ struct LookPage: View {
             }
             .padding(20)
         }
-        .onCanvas()
+        .onAppCanvas()
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
     }

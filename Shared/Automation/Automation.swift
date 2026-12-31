@@ -101,7 +101,7 @@ struct Automation: Codable, Hashable, Identifiable, Sendable {
 
     private func resolve(anchor: TimeAnchor, fixed: Int, offset: Int, on day: Date, location: SolarLocation?, calendar: Calendar) -> Int {
         guard anchor != .fixed else { return fixed }
-        let loc = location ?? SolarLocation.load() ?? SolarLocation.presets[0]
+        let loc = location ?? SolarLocation.load() ?? SolarLocation.fallback
         let base: Int? = switch anchor {
         case .fixed: fixed
         case .sunrise: SolarTime.sunrise(on: day, latitude: loc.latitude, longitude: loc.longitude, calendar: calendar)

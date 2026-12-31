@@ -6,21 +6,52 @@ import Foundation
 final class LiveActivityManager {
     static let shared = LiveActivityManager()
 
-    private var activity: Activity<LumiActivityAttributes>?
+    private var wanted: LumiActivityAttributes.ContentState?
+    private var isStale = false
+    private var worker: Task<Void, Never>?
 
-    private init() {
-        activity = Activity<LumiActivityAttributes>.activities.first
-    }
+    private init() {}
 
+    /// Notes what should be shown and lets one worker bring it about. Requests and endings take a while, and two at once
+    /// could leave two activities behind.
     func sync() {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        wanted = desired()
+        isStale = true
+        guard worker == nil else { return }
+        worker = Task {
+            while isStale {
+                isStale = false
+                await show(wanted)
+            }
+            worker = nil
+        }
+    }
+
+    private func show(_ state: LumiActivityAttributes.ContentState?) async {
+        let running = Activity<LumiActivityAttributes>.activities
+        let current = state == nil ? nil : running.first { $0.activityState == .active || $0.activityState == .stale }
+        for activity in running where activity.id != current?.id {
+            await activity.end(nil, dismissalPolicy: .immediate)
+        }
+        // It may have changed again while the old ones ended.
+        guard let state, !isStale else { return }
+        let content = ActivityContent(state: state, staleDate: state.timerEnd ?? Date.now.addingTimeInterval(3600))
+        if let current {
+            if current.content.state != state { await current.update(content) }
+        } else {
+            // Fails while the app is in the background. The next change tries again.
+            _ = try? Activity.request(attributes: LumiActivityAttributes(startedAt: .now), content: content, pushType: nil)
+        }
+    }
+
+    private func desired() -> LumiActivityAttributes.ContentState? {
         let strip = StripController.shared
         let mac = MacLink.shared
 
-        let desired: LumiActivityAttributes.ContentState?
         if mac.isMovieOn {
             let colour = mac.liveColour ?? RGB(70, 145, 255)
-            desired = .init(
+            return .init(
                 kind: .movie,
                 title: mac.isAudioReactive ? "Movie + Music" : "Movie mode",
                 subtitle: mac.isScreenDark ? "Screen looks dark (DRM?)" : "Following your Mac",
@@ -30,7 +61,7 @@ final class LiveActivityManager {
                 isScreenDark: mac.isScreenDark
             )
         } else if let end = Lights.activeSleepTimerEndsAt, end > .now {
-            desired = .init(
+            return .init(
                 kind: .sleepTimer,
                 title: "Sleep timer",
                 subtitle: "Fading lights off",
@@ -39,9 +70,9 @@ final class LiveActivityManager {
                 timerEnd: end,
                 isScreenDark: false
             )
-        } else if strip.link == .connected, strip.light.isOn, strip.light.mode == .scene {
+        } else if strip.link == .connected || Lights.isRelayingViaMac, strip.light.isOn, strip.light.mode == .scene {
             let scene = strip.light.scene
-            desired = .init(
+            return .init(
                 kind: .scene,
                 title: scene.name,
                 subtitle: "\(strip.light.brightness)% · Living light",
@@ -50,21 +81,7 @@ final class LiveActivityManager {
                 timerEnd: nil,
                 isScreenDark: false
             )
-        } else {
-            desired = nil
         }
-
-        if let desired {
-            let content = ActivityContent(state: desired, staleDate: desired.timerEnd ?? Date.now.addingTimeInterval(3600))
-            if let existing = activity, existing.activityState == .active {
-                Task { await existing.update(content) }
-            } else {
-                let attributes = LumiActivityAttributes(startedAt: .now)
-                activity = try? Activity.request(attributes: attributes, content: content, pushType: nil)
-            }
-        } else if let existing = activity {
-            activity = nil
-            Task { await existing.end(nil, dismissalPolicy: .immediate) }
-        }
+        return nil
     }
 }

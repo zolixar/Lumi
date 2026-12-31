@@ -127,4 +127,20 @@ struct AutomationTests {
         let titles = AppDelegate().makeMenu().items.map(\.title)
         #expect(titles.first == "Turn On Movie Mode" && titles.contains("Open at Login") && titles.last == "Quit Lumi")
     }
+
+    @Test func solarTimesFallBackToANamedCity() {
+        let day = date(19, 12)
+        let sunset = Automation(startAnchor: .sunset)
+        #expect(sunset.usesSolarAnchor)
+        if SolarLocation.load() == nil {
+            #expect(sunset.resolvedStart(on: day, calendar: calendar) == sunset.resolvedStart(on: day, location: .fallback, calendar: calendar))
+        }
+    }
+
+    @Test func modesKeepTheirNameInThePanel() {
+        let presets = Preset.builtIns
+        var sunset = presets.first { $0.name == "Sunset" }!.look
+        sunset.brightness = 20
+        #expect(sunset.name(in: presets) == "Sunset")
+    }
 }

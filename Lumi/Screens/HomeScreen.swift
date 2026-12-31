@@ -1,21 +1,27 @@
 import SwiftUI
 
 struct HomeScreen: View {
-    @Binding var screen: RootView.Screen
     @State private var strip = StripController.shared
     @State private var mac = MacLink.shared
     @State private var presets = PresetStore.shared
     @State private var automations = AutomationStore.shared
+    @State private var quickColours = QuickColourStore.shared
 
     @State private var showsColours = false
+    @State private var showsQuickColours = false
     @State private var showsSleepSheet = false
-    @State private var circadianOn = Lights.isCircadianEnabled
+    @AppStorage(Lights.circadianKey) private var circadianOn = false
     @AppStorage(Lights.showFollowSunKey) private var showFollowSun = true
+    @State private var pageHeight: CGFloat = 0
+    @State private var deckHeight: CGFloat = 0
+    /// The wall fills what the controls leave, and is never crushed by them.
+    private var wallHeight: CGFloat { max(220, pageHeight - deckHeight - 20) }
+    @Environment(Router.self) private var router
     @State private var wallDragStartBrightness: Int?
     @State private var wallDragHUD: Int?
     @Environment(\.openURL) private var openURL
     @Environment(\.dynamicTypeSize) private var typeSize
-    @ScaledMetric(relativeTo: .headline) private var tileHeight: CGFloat = 96
+    @ScaledMetric(relativeTo: .headline) private var tileHeight: CGFloat = 98
 
     private var light: LightState { strip.light }
     private var isConnected: Bool { strip.link == .connected }
@@ -36,35 +42,35 @@ struct HomeScreen: View {
     }
 
     var body: some View {
-        // One fixed page, with the wall filling what is left. It only scrolls when large text needs more room.
-        ViewThatFits(in: .vertical) {
-            page
-            ScrollView { page }
+        RoomScreen(title: "Lumi", showsStatus: false) {
+            ScrollView {
+                VStack(spacing: 12) {
+                    wall
+                    Group { if mac.isMovieOn { movieDeck } else { standardDeck } }
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { deckHeight = $0 }
+                }
+                .padding(.vertical, 4)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { pageHeight = $0 }
+            .clearsDock()
         }
-        .background(DS.Colors.canvas.ignoresSafeArea())
         .sheet(isPresented: $showsColours) { ColourSheet() }
+        .sheet(isPresented: $showsQuickColours) { NavigationStack { QuickColoursView() } }
         .sheet(isPresented: $showsSleepSheet) { SleepTimerSheet() }
-        .onAppear { circadianOn = Lights.isCircadianEnabled }
-    }
-
-    private var page: some View {
-        VStack(spacing: 0) {
-            wall
-            panel
-        }
     }
 
     // MARK: The Wall
 
     private var wall: some View {
-        let shape = RoundedRectangle(cornerRadius: DS.Radius.window, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous)
 
         return ZStack {
-            VStack(spacing: 0) {
-                Spacer(minLength: 56)
+            VStack(alignment: .leading, spacing: 0) {
+                statusBadges.padding(.top, 56)
+                Spacer(minLength: 14)
                 HStack(alignment: .bottom, spacing: 14) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        statusBadges
+                    VStack(alignment: .leading, spacing: 4) {
                         Text(headline)
                             .textRole(.hero)
                             .foregroundStyle(DS.Colors.ink)
@@ -103,18 +109,17 @@ struct HomeScreen: View {
                 .foregroundStyle(DS.Colors.ink)
                 .padding(.horizontal, 18)
                 .padding(.vertical, 10)
-                .glass(in: Capsule())
+                .glass(in: Capsule(), backing: DS.Colors.night.opacity(0.62))
                 .transition(.opacity)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, minHeight: wallHeight)
         .background {
             WallView(light: displayedLight, isLive: isConnected || mac.isMovieOn || isRelaying, tapeY: 28)
         }
         .onLitWall()
-        .pictureTile(radius: DS.Radius.window)
+        .pictureTile(radius: DS.Radius.card)
         .padding(.horizontal, 16)
-        .padding(.top, 8)
         .contentShape(shape)
         .onTapGesture(count: 2) {
             guard Lights.canChange, !mac.isMovieOn else { return }
@@ -165,7 +170,9 @@ struct HomeScreen: View {
                 Button { showsSleepSheet = true } label: {
                     HStack(spacing: 5) {
                         Image(systemName: "moon.zzz.fill")
-                        Text(endsAt, style: .timer).monospacedDigit()
+                        TimelineView(Lights.ticks(to: endsAt)) { context in
+                            Text(Lights.countdown(to: endsAt, from: context.date)).monospacedDigit()
+                        }
                     }
                     .textRole(.caption, weight: .semibold)
                     .foregroundStyle(DS.Colors.ink)
@@ -189,9 +196,9 @@ struct HomeScreen: View {
     private var headline: String {
         if mac.isMovieOn { return mac.isAudioReactive ? "Movie + Music" : "Movie mode" }
         if mac.isWorking { return mac.isWaitingForApproval ? "Click Allow on your Mac" : "Looking for your Mac" }
-        if isRelaying { return !light.isOn ? "Off" : current?.name ?? light.look.name }
+        if isRelaying { return !light.isOn ? "Off" : light.look.name(in: presets.presets) }
         return switch strip.link {
-        case .connected: !light.isOn ? "Off" : current?.name ?? light.look.name
+        case .connected: !light.isOn ? "Off" : light.look.name(in: presets.presets)
         case .searching: "Looking for your strip"
         case .notFound: "Can’t find your strip"
         case .disconnected: strip.isHeldByAnotherApp ? "Strip still in use" : "Disconnected"
@@ -258,24 +265,6 @@ struct HomeScreen: View {
         Button(title, action: action).buttonStyle(PrimaryButtonStyle(size: .compact))
     }
 
-    private var current: Preset? {
-        light.isOn ? presets.presets.first { $0.look.matches(light.look) } : nil
-    }
-
-    // MARK: Lower Panel
-
-    private var panel: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if mac.isMovieOn {
-                movieDeck
-            } else {
-                standardDeck
-            }
-        }
-        .padding(.top, 14)
-        .padding(.bottom, 12)
-    }
-
     /// Side by side, or below each other once the text is too large for that.
     private func pair(@ViewBuilder _ content: () -> some View) -> some View {
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
@@ -316,7 +305,7 @@ struct HomeScreen: View {
                 )
             }
             .padding(14)
-            .paperCard(radius: DS.Radius.panel)
+            .paperCard()
             .padding(.horizontal, 16)
 
             VStack(spacing: 10) {
@@ -389,7 +378,7 @@ struct HomeScreen: View {
                 .opacity(Lights.canChange ? 1 : 0.6)
             }
             .padding(14)
-            .paperCard(radius: DS.Radius.panel)
+            .paperCard()
             .padding(.horizontal, 16)
 
             quickActions.padding(.horizontal, 16)
@@ -398,27 +387,27 @@ struct HomeScreen: View {
         }
     }
 
-    /// 7 vivid hues + White + `...` More Colours, which has the warm whites.
-    private var quickSwatches: [Swatch] {
-        [
-            Swatch.hues[0], Swatch.hues[1], Swatch.hues[2], Swatch.hues[3],
-            Swatch.hues[4], Swatch.hues[5], Swatch.hues[6], Swatch.white,
-        ]
-    }
-
     private var colours: some View {
         HStack(spacing: 7) {
-            ForEach(quickSwatches) { swatch in
-                Button { Lights.setColour(swatch.rgb, animated: true) } label: {
+            ForEach(Array(quickColours.colours.enumerated()), id: \.offset) { _, rgb in
+                let name = Swatch.name(for: rgb)
+                Button { Lights.setColour(rgb, animated: true) } label: {
                     LEDChip(
-                        colour: swatch.rgb.color,
-                        isSelected: (isConnected || isRelaying) && light.isOn && light.mode == .colour && light.colour == swatch.rgb
+                        colour: rgb.color,
+                        isSelected: (isConnected || isRelaying) && light.isOn && light.mode == .colour && light.colour == rgb
                     )
                     .aspectRatio(1, contentMode: .fit)
+                    .frame(maxWidth: 44, maxHeight: 44)
+                    .frame(maxWidth: .infinity)
                     .contentShape(Rectangle().inset(by: -7))
                 }
                 .buttonStyle(PressStyle())
-                .accessibilityLabel(swatch.name)
+                .accessibilityLabel(name)
+                .contextMenu {
+                    Button("Customise quick colours", systemImage: "slider.horizontal.3") {
+                        showsQuickColours = true
+                    }
+                }
             }
             Button { showsColours = true } label: {
                 Image(systemName: "ellipsis")
@@ -427,58 +416,46 @@ struct HomeScreen: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(DS.Colors.tint, in: Circle())
                     .aspectRatio(1, contentMode: .fit)
+                    .frame(maxWidth: 44, maxHeight: 44)
+                    .frame(maxWidth: .infinity)
                     .contentShape(Rectangle().inset(by: -7))
             }
             .buttonStyle(PressStyle())
             .accessibilityLabel("More colours and white warmth")
+            .contextMenu {
+                Button("Customise quick colours", systemImage: "slider.horizontal.3") {
+                    showsQuickColours = true
+                }
+            }
         }
         .disabled(!Lights.canChange)
         .opacity(Lights.canChange ? 1 : 0.6)
     }
 
     private var quickActions: some View {
-        let sun = CircadianLighting.reading()
-        let sleepActive = Lights.activeSleepTimerEndsAt != nil
-        return pair {
-            Button { showsSleepSheet = true } label: {
-                HStack(spacing: 8) {
-                    RowIcon(systemName: "moon.zzz.fill")
-                    if let end = Lights.activeSleepTimerEndsAt {
-                        Text(end, style: .timer).monospacedDigit()
-                    } else {
-                        Text("Sleep timer")
-                    }
-                    Spacer(minLength: 0)
-                    if !showFollowSun {
-                        if !sleepActive {
-                            Text("Gentle fade").foregroundStyle(DS.Colors.inkMuted)
-                        }
-                        Image(systemName: "chevron.right")
-                            .font(.system(.footnote, weight: .semibold))
-                            .foregroundStyle(DS.Colors.inkMuted)
-                    }
-                }
-                .quickCard(isOn: sleepActive)
-            }
-            .buttonStyle(PressStyle())
-            .disabled(!Lights.canChange)
-
-            if showFollowSun {
-                Button {
-                    circadianOn.toggle()
-                    Lights.isCircadianEnabled = circadianOn
-                } label: {
-                    HStack(spacing: 8) {
-                        RowIcon(systemName: "sun.horizon.fill")
-                        Text(circadianOn ? "\(String(sun.kelvin))K Sun" : "Follow Sun")
-                            .monospacedDigit()
-                        Spacer(minLength: 0)
-                    }
-                    .quickCard(isOn: circadianOn)
-                }
+        pair {
+            Button { showsSleepSheet = true } label: { SleepTile() }
                 .buttonStyle(PressStyle())
                 .disabled(!Lights.canChange)
-                .accessibilityAddTraits(circadianOn ? .isSelected : [])
+
+            if showFollowSun {
+                Button { Lights.isCircadianEnabled = !circadianOn } label: { sunTile }
+                    .buttonStyle(PressStyle())
+                    .disabled(!Lights.canChange)
+                    .accessibilityAddTraits(circadianOn ? .isSelected : [])
+            }
+        }
+        .opacity(Lights.canChange ? 1 : 0.6)
+    }
+
+    private var sunTile: some View {
+        TimelineView(.periodic(from: .now, by: 60)) { context in
+            let sun = CircadianLighting.reading(at: context.date)
+            UtilityTile(title: "Follow the Sun", detail: circadianOn ? "\(String(sun.kelvin))K · \(sun.brightness)%" : "Off",
+                        wash: circadianOn ? DS.Colors.sigGold : nil, isOn: circadianOn) {
+                Image(systemName: "sun.horizon.fill")
+                    .font(.system(size: 20, weight: .medium))
+                    .foregroundStyle(DS.Colors.ink)
             }
         }
     }
@@ -487,7 +464,7 @@ struct HomeScreen: View {
         ScrollView(.horizontal) {
             HStack(spacing: 10) {
                 MovieTile(ledCount: 4)
-                    .frame(width: tileHeight * 1.67, height: tileHeight)
+                    .frame(width: tileHeight * 1.55, height: tileHeight)
                 ForEach(presets.presets) { preset in
                     PresetTile(preset: preset)
                         .frame(width: tileHeight * 1.35, height: tileHeight)
@@ -498,253 +475,130 @@ struct HomeScreen: View {
         .scrollIndicators(.hidden)
     }
 
+    /// Opens Automations. Skipping sits in a menu of its own, so it isn't pressed by accident.
     private var nextAutomation: some View {
-        let upcoming = automations.automations.nextEvent(after: .now)
-        return pair {
-            Button { screen = .automations } label: {
-                HStack(spacing: 11) {
-                    if let look = upcoming?.look {
-                        LightDot(colour: look.colours[0].color)
-                    } else {
-                        RowIcon(systemName: "clock.fill")
+        TimelineView(.periodic(from: .now, by: 60)) { context in
+            let upcoming = automations.automations.nextEvent(after: context.date)
+            HStack(spacing: 0) {
+                Button { router.screen = .automations } label: {
+                    HStack(spacing: 12) {
+                        if let look = upcoming?.look {
+                            LightDot(colour: look.colours[0].color, size: 14).frame(width: 24)
+                        } else {
+                            Image(systemName: "clock")
+                                .font(.system(.body, weight: .medium))
+                                .foregroundStyle(DS.Colors.ink)
+                                .frame(width: 24)
+                                .accessibilityHidden(true)
+                        }
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(upcoming == nil ? "Automations" : "Next")
+                                .textRole(.caption)
+                                .foregroundStyle(DS.Colors.inkMuted)
+                            Text(nextText(upcoming))
+                                .textRole(.secondary, weight: .medium)
+                                .monospacedDigit()
+                                .foregroundStyle(DS.Colors.ink)
+                                .multilineTextAlignment(.leading)
+                        }
+                        Spacer(minLength: 0)
                     }
-                    Text(nextText(upcoming))
-                        .textRole(.secondary, weight: .medium)
-                        .monospacedDigit()
-                        .foregroundStyle(DS.Colors.ink)
-                        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
-                        .minimumScaleFactor(0.85)
-                        .multilineTextAlignment(.leading)
-                    Spacer()
+                    .padding(.leading, 14)
+                    .padding(.vertical, 10)
+                    .frame(minHeight: 56)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle())
+
+                if let upcoming {
+                    Menu {
+                        Button("Skip next", systemImage: "forward.end") { router.skipNext(upcoming.automation) }
+                        Button("All automations", systemImage: "clock") { router.screen = .automations }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(DS.Colors.ink)
+                            .frame(width: 48, height: 48)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("Next automation options")
+                } else {
                     Image(systemName: "chevron.right")
                         .font(.system(.footnote, weight: .semibold))
                         .foregroundStyle(DS.Colors.inkMuted)
+                        .padding(.trailing, 16)
+                        .accessibilityHidden(true)
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 6)
-                .frame(minHeight: 46)
-                .paperCard()
             }
-            .buttonStyle(PressStyle())
-
-            if let upcoming {
-                Button {
-                    automations.skipNext(for: upcoming.automation)
-                    WidgetBridge.publish()
-                } label: {
-                    Text("Skip").textRole(.secondary, weight: .semibold)
-                }
-                .buttonStyle(SecondaryButtonStyle(fillsWidth: typeSize.isAccessibilitySize))
-                .accessibilityLabel("Skip next automation")
-            }
+            .paperCard()
         }
     }
 
     private func nextText(_ next: Automation.Event?) -> String {
         guard let next else { return "Set times for your lights" }
         let time = next.date.formatted(date: .omitted, time: .shortened)
-        let what = next.look.map { "\($0.name) at \(time)" } ?? "Off at \(time)"
+        let what = next.look.map { "\($0.name(in: presets.presets)) at \(time)" } ?? "Off at \(time)"
         if Calendar.current.isDateInToday(next.date) { return what }
         return "\(what), \(Calendar.current.isDateInTomorrow(next.date) ? "tomorrow" : next.date.formatted(.dateTime.weekday(.wide)))"
     }
 }
 
-private extension View {
-    /// One of the two cards under the brightness. A running one has a ring.
-    func quickCard(isOn: Bool) -> some View {
-        textRole(.secondary, weight: .medium)
-            .foregroundStyle(DS.Colors.ink)
-            .lineLimit(1)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .frame(minHeight: 46)
-            .paperCard()
-            .overlay {
-                RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous)
-                    .strokeBorder(DS.Colors.signal, lineWidth: 2.5)
-                    .opacity(isOn ? 1 : 0)
-            }
-            .motion(DS.Motion.press, value: isOn)
-    }
-}
-
-/// Every colour, white warmth, brightness, an exact picker, and Save as Mode.
-private struct ColourSheet: View {
-    @State private var strip = StripController.shared
-    @State private var kelvin: Double = 3200
-    @State private var savingPreset: Preset?
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.self) private var environment
+/// A quiet tile under the light controls: a picture, a name and how it stands. It has a ring while it is on.
+struct UtilityTile<Picture: View>: View {
+    var title: String
+    var detail: String
+    var wash: Color?
+    var isOn: Bool
+    @ViewBuilder var picture: Picture
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 16) {
-                    ColourGrid(selection: strip.light.isOn && strip.light.mode == .colour ? strip.light.colour : nil) { colour in
-                        Lights.setColour(colour, animated: false)
-                    }
-                    .panel()
-
-                    VStack(spacing: 16) {
-                        KelvinSlider(kelvin: $kelvin) { rgb in
-                            Lights.setColour(rgb, animated: false)
-                        }
-                        PercentSlider(
-                            kind: .brightness,
-                            value: Binding(get: { strip.light.brightness }, set: { Lights.setBrightness($0) }),
-                            light: strip.light.colour.color
-                        )
-                    }
-                    .panel()
-
-                    HStack {
-                        RowIcon(systemName: "eyedropper")
-                        ColorPicker("Exact colour", selection: Binding(
-                            get: { strip.light.colour.color },
-                            set: { colour in Lights.setColour(RGB(colour, in: environment), animated: false) }
-                        ), supportsOpacity: false)
-                        .textRole(.row)
-                        .foregroundStyle(DS.Colors.ink)
-                    }
-                    .padding(14)
-                    .paperCard(radius: DS.Radius.panel)
-
-                    Button {
-                        savingPreset = Preset(name: "", symbol: Preset.symbols[0], look: strip.light.look)
-                    } label: {
-                        Label("Save current light as a mode", systemImage: "plus.circle.fill")
-                    }
-                    .buttonStyle(PrimaryButtonStyle(fillsWidth: true))
-                }
-                .padding(20)
-                .disabled(!Lights.canChange)
-                .opacity(Lights.canChange ? 1 : 0.6)
-            }
-            .onCanvas()
-            .navigationTitle("Colours & Warmth")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                        .fontWeight(.semibold)
-                }
-            }
-            .sheet(item: $savingPreset) { PresetEditor(preset: $0, isNew: true) }
-        }
-        .presentationDetents([.height(580), .large])
-    }
-}
-
-/// Turns the lights off after a while, with a gentle fade.
-private struct SleepTimerSheet: View {
-    @State private var customMinutes = 20
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 16) {
-                    if let endsAt = Lights.activeSleepTimerEndsAt {
-                        running(until: endsAt)
-                    } else {
-                        choices
-                    }
-                }
-                .padding(20)
-            }
-            .scrollBounceBehavior(.basedOnSize)
-            .onCanvas()
-            .navigationTitle("Sleep timer")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                        .fontWeight(.semibold)
-                }
-            }
-        }
-        .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.height(410)])
-    }
-
-    private func running(until endsAt: Date) -> some View {
-        VStack(spacing: 10) {
-            Image(systemName: "moon.zzz.fill")
-                .font(.system(.title, weight: .medium))
-                .foregroundStyle(DS.Colors.ink)
+        HStack(spacing: 9) {
+            picture
+                .frame(width: 38, height: 38)
                 .accessibilityHidden(true)
-            Text(endsAt, style: .timer)
-                .textRole(.hero)
-                .monospacedDigit()
-                .foregroundStyle(DS.Colors.ink)
-            Text("Brightness dims gently over the final 2 minutes before switching off.")
-                .textRole(.secondary)
-                .foregroundStyle(DS.Colors.inkMuted)
-                .multilineTextAlignment(.center)
-            Button("Cancel sleep timer") {
-                Lights.cancelSleepTimer()
-                dismiss()
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .textRole(.secondary, weight: .medium)
+                    .foregroundStyle(DS.Colors.ink)
+                Text(detail)
+                    .textRole(.caption)
+                    .monospacedDigit()
+                    // Darker on a wash, which lowers the contrast.
+                    .foregroundStyle(wash == nil ? DS.Colors.inkMuted : DS.Colors.inkMutedOnGlass)
             }
-            .buttonStyle(SecondaryButtonStyle(fillsWidth: true))
-            .padding(.top, 6)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity)
-        .padding(20)
-        .paperCard(radius: DS.Radius.panel)
-    }
-
-    @ViewBuilder private var choices: some View {
-        Text("Lights dim gently over the final 2 minutes before switching off.")
-            .textRole(.secondary)
-            .foregroundStyle(DS.Colors.inkMuted)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-            ForEach([15, 30, 45, 60], id: \.self) { mins in
-                Button {
-                    Lights.startSleepTimer(minutes: mins)
-                    dismiss()
-                } label: {
-                    VStack(spacing: 3) {
-                        Text("\(mins)")
-                            .textRole(.figure)
-                            .foregroundStyle(DS.Colors.ink)
-                        Text("minutes")
-                            .textRole(.caption)
-                            .foregroundStyle(DS.Colors.inkMuted)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-                    .paperCard()
-                }
-                .buttonStyle(PressStyle())
-            }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 10)
+        .cloudCard(wash: wash, radius: DS.Radius.media)
+        .overlay {
+            RoundedRectangle(cornerRadius: DS.Radius.media, style: .continuous)
+                .strokeBorder(DS.Colors.signal, lineWidth: 2)
+                .opacity(isOn ? 1 : 0)
         }
-
-        customTime
-            .padding(14)
-            .paperCard()
+        .motion(DS.Motion.press, value: isOn)
+        .accessibilityElement(children: .combine)
     }
+}
 
-    private var customTime: some View {
-        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
-        return layout {
-            Stepper(value: $customMinutes, in: 1...180, step: 5) {
-                HStack(spacing: 6) {
-                    Text("Custom")
-                        .foregroundStyle(DS.Colors.inkMuted)
-                    Text("\(customMinutes) min")
-                        .monospacedDigit()
-                        .foregroundStyle(DS.Colors.ink)
+/// The sleep timer, with a small ring that empties while it runs.
+private struct SleepTile: View {
+    var body: some View {
+        if let endsAt = Lights.activeSleepTimerEndsAt {
+            TimelineView(Lights.ticks(to: endsAt)) { context in
+                UtilityTile(title: "Sleep timer", detail: Lights.countdown(to: endsAt, from: context.date), wash: DS.Colors.sigSleep, isOn: true) {
+                    GlassRingMedallion(progress: Lights.sleepTimerFraction(at: context.date), valueText: "", label: "",
+                                       color: DS.Colors.sigSleep, highlight: DS.Colors.sigAI, lineWidth: 6, showsValue: false)
                 }
-                .textRole(.secondary, weight: .medium)
             }
-            Button("Start") {
-                Lights.startSleepTimer(minutes: customMinutes)
-                dismiss()
+        } else {
+            UtilityTile(title: "Sleep timer", detail: "Off", isOn: false) {
+                Image(systemName: "moon.zzz.fill")
+                    .font(.system(size: 20, weight: .medium))
+                    .foregroundStyle(DS.Colors.ink)
             }
-            .buttonStyle(PrimaryButtonStyle())
         }
     }
 }

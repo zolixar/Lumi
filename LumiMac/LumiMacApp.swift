@@ -14,12 +14,13 @@ struct LumiMacApp: App {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let movie = MovieMode.shared
+    private let pin = PanelPin()
     private var item: NSStatusItem?
     private lazy var popover: NSPopover = {
         let popover = NSPopover()
         popover.behavior = .transient
         popover.delegate = self
-        let content = NSHostingController(rootView: MoviePanel(movie: movie, quit: { [weak self] in self?.quit() }))
+        let content = NSHostingController(rootView: MoviePanel(movie: movie, pin: pin, quit: { [weak self] in self?.quit() }))
         content.sizingOptions = .preferredContentSize
         popover.contentViewController = content
         return popover
@@ -37,6 +38,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
         self.item = item
         updateIcon()
+        followPin()
+    }
+
+    /// A pinned panel stays when another app is clicked. The menu bar icon still closes it.
+    private func followPin() {
+        withObservationTracking {
+            popover.behavior = pin.isOn ? .applicationDefined : .transient
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.followPin() }
+        }
     }
 
     private func updateIcon() {
@@ -45,6 +56,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                 ? (movie.isAudioReactive ? "waveform" : "light.strip.2.fill")
                 : (movie.strip.light.isOn ? "light.strip.2.fill" : "light.strip.2")
             let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Lumi")
+            // The menu bar colours it to suit the wallpaper.
+            image?.isTemplate = true
             item?.button?.image = image
             item?.button?.toolTip = movie.isOn ? "Lumi: movie mode is on" : (movie.strip.light.isOn ? "Lumi: lights on" : "Lumi")
         } onChange: { [weak self] in

@@ -13,6 +13,16 @@ struct StripEffect: Identifiable, Hashable, Sendable {
 
     var id: UInt8 { code }
 
+    /// Short enough for a chip: "7-colour fade", "Red/Blue jump", "Green pulse".
+    var shortName: String {
+        let what = colours.count > 2 ? "\(colours.count)-colour" : colours.compactMap { colour in
+            Self.seven.firstIndex(of: colour).map { Self.names[$0].capitalized }
+        }.joined(separator: "/")
+        // One colour has nothing to fade into, so it swells and sinks.
+        let how = style == .fade && colours.count == 1 ? "pulse" : style.rawValue.lowercased()
+        return "\(what) \(how)"
+    }
+
     static func with(code: UInt8) -> StripEffect { all.first { $0.code == code } ?? all[0] }
 
     private static let r = RGB(255, 0, 0), g = RGB(0, 255, 0), b = RGB(0, 0, 255)

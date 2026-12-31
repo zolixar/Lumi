@@ -9,7 +9,7 @@ struct LumiLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: LumiActivityAttributes.self) { context in
             lockScreenView(context.state)
-                .activityBackgroundTint(DS.Wall.bottom)
+                .activityBackgroundTint(DS.Colors.night)
                 .activitySystemActionForegroundColor(DS.Wall.gleam)
         } dynamicIsland: { context in
             let state = context.state
@@ -21,19 +21,26 @@ struct LumiLiveActivity: Widget {
                             .frame(width: 13, height: 13)
                         Text(state.title)
                             .textRole(.heading)
+                            .foregroundStyle(DS.Colors.ink)
                             .lineLimit(1)
                     }
                     .padding(.leading, 4)
+                    .onLitWall()
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    if let end = state.timerEnd {
-                        Text(timerInterval: Date.now...max(Date.now, end), countsDown: true)
-                            .textRole(.secondary, weight: .semibold)
-                            .monospacedDigit()
-                            .padding(.trailing, 4)
-                    } else {
-                        StatusLabel(text: "Live", isActive: true)
+                    Group {
+                        if let end = state.timerEnd {
+                            Text(timerInterval: Date.now...max(Date.now, end), countsDown: true)
+                                .textRole(.secondary, weight: .semibold)
+                                .monospacedDigit()
+                                .foregroundStyle(DS.Colors.ink)
+                                .multilineTextAlignment(.trailing)
+                                .padding(.trailing, 4)
+                        } else {
+                            StatusLabel(text: "Live", isActive: true)
+                        }
                     }
+                    .onLitWall()
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(spacing: 10) {
@@ -43,12 +50,14 @@ struct LumiLiveActivity: Widget {
                         HStack {
                             Text(state.subtitle)
                                 .textRole(.caption)
-                                .foregroundStyle(DS.Colors.inkMuted)
+                                .foregroundStyle(DS.Colors.inkMutedOnGlass)
                                 .lineLimit(1)
                             Spacer()
                             stopAction(for: state.kind)
                         }
                     }
+                    // The island is black in both themes, so its words are always light.
+                    .onLitWall()
                 }
             } compactLeading: {
                 Image(systemName: icon(for: state.kind))
@@ -74,7 +83,10 @@ struct LumiLiveActivity: Widget {
 
     private func lockScreenView(_ state: LumiActivityAttributes.ContentState) -> some View {
         ZStack {
-            wall(state).overlay(DS.Wall.bottom.opacity(0.55))
+            // The light falls in from the side, faint enough for the words to stay clear on the night.
+            DS.Colors.night
+            LinearGradient(colors: [state.primaryColour.color.opacity(0.26), state.secondaryColour.color.opacity(0.1), DS.Colors.night.opacity(0)],
+                           startPoint: .leading, endPoint: .trailing)
             HStack(spacing: 12) {
                 Image(systemName: icon(for: state.kind))
                     .font(.system(size: 17, weight: .semibold))

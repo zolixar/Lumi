@@ -39,7 +39,7 @@ private struct BrightnessWidgetView: View {
                         .monospacedDigit()
                         .widgetAccentable()
                 }
-                LevelRamp(snapshot: entry.snapshot).frame(height: 52)
+                LevelBar(snapshot: entry.snapshot, height: 46)
             }
             .foregroundStyle(DS.Colors.ink)
             .padding(14)

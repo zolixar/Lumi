@@ -58,7 +58,7 @@ struct Rocker: View {
 
     private func half(isPressedIn: Bool, @ViewBuilder mark: () -> some View) -> some View {
         Rectangle()
-            .fill(isFull ? (isPressedIn ? DS.Colors.canvas : DS.Colors.mat) : DS.Colors.ink.opacity(isPressedIn ? 0.45 : 0.1))
+            .fill(isFull ? (isPressedIn ? DS.Colors.canvasApp : DS.Colors.mat) : DS.Colors.ink.opacity(isPressedIn ? 0.45 : 0.1))
             .overlay { mark().foregroundStyle(isPressedIn || !isFull ? DS.Colors.ink : DS.Colors.inkMuted) }
     }
 }
@@ -100,7 +100,7 @@ struct ColourRow: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            ForEach(swatches) { swatch in
+            ForEach(Array(swatches.enumerated()), id: \.offset) { _, swatch in
                 Button(intent: SetSwatchIntent(swatch.rgb)) {
                     Self.chip(swatch.rgb)
                         .resizable()
@@ -137,36 +137,30 @@ struct ColourRow: View {
     }
 }
 
-/// Brightness as a ramp, one tap to any level.
-struct LevelRamp: View {
+/// Brightness as a row of glass ticks, with one tap to any of five levels.
+struct LevelBar: View {
     var snapshot: Snapshot
+    var height: CGFloat = 44
+    /// Each lies within its own fifth of the bar.
     private static let levels = [10, 25, 50, 75, 100]
 
-    var body: some View {
-        HStack(alignment: .bottom, spacing: 0) {
-            ForEach(Array(Self.levels.enumerated()), id: \.element) { index, level in
-                Button(intent: SetLevelIntent(level)) {
-                    GeometryReader { proxy in
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(isLit(level) ? DS.Colors.ink : DS.Colors.ink.opacity(0.28))
-                            .frame(height: proxy.size.height * (0.4 + 0.15 * Double(index)))
-                            .frame(maxHeight: .infinity, alignment: .bottom)
-                            .padding(.horizontal, 2.5)
-                    }
-                    .contentShape(.rect)
-                }
-                .accessibilityLabel("\(level) percent")
-                .accessibilityAddTraits(isLit(level) ? .isSelected : [])
-            }
-        }
-        .padding(.horizontal, -2.5)
-        .buttonStyle(SteadyStyle())
-        .disabled(snapshot.isMovieOn)
-        .opacity(snapshot.isMovieOn ? 0.4 : 1)
-    }
+    private var level: Int { snapshot.light.isOn && !snapshot.isMovieOn ? snapshot.light.brightness : 0 }
 
-    /// The lowest bar stands for any light at all.
-    private func isLit(_ level: Int) -> Bool {
-        snapshot.light.isOn && !snapshot.isMovieOn && (snapshot.light.brightness >= level || level == Self.levels[0])
+    var body: some View {
+        SegmentedEnergyBar(progress: Double(level) / 100, segments: 20, fill: DS.Colors.ink, height: height)
+            .widgetAccentable()
+            .accessibilityHidden(true)
+            .overlay {
+                HStack(spacing: 0) {
+                    ForEach(Self.levels, id: \.self) { level in
+                        Button(intent: SetLevelIntent(level)) { Color.clear.contentShape(.rect) }
+                            .accessibilityLabel("\(level) percent")
+                            .accessibilityAddTraits(self.level == level ? .isSelected : [])
+                    }
+                }
+            }
+            .buttonStyle(SteadyStyle())
+            .disabled(snapshot.isMovieOn)
+            .opacity(snapshot.isMovieOn ? 0.4 : 1)
     }
 }

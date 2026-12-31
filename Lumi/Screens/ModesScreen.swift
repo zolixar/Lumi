@@ -3,127 +3,142 @@ import SwiftUI
 struct ModesScreen: View {
     @State private var store = PresetStore.shared
     @State private var editing: Preset?
-    @State private var creating: Preset?
-    @State private var draggingID: UUID?
+    /// The tile another one is being held over. The system clears it whenever a drag leaves or ends.
+    @State private var dropTarget: UUID?
+    @Environment(Router.self) private var router
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
-    @ScaledMetric(relativeTo: .headline) private var tileHeight: CGFloat = 126
+    @ScaledMetric(relativeTo: .headline) private var tileHeight: CGFloat = 132
 
     private var move: Animation? { reduceMotion ? nil : DS.Motion.slide }
 
     var body: some View {
         RoomScreen(title: "Modes") {
-            CircleIconButton(systemName: "plus", accessibilityLabel: "New mode") {
-                creating = Preset(name: "", symbol: Preset.symbols[0], look: StripController.shared.light.look)
-            }
-        } content: {
             ScrollView {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: typeSize.isAccessibilitySize ? 1 : 2), spacing: 14) {
-                    Section {
-                        ForEach(Array(store.presets.enumerated()), id: \.element.id) { index, preset in
-                            PresetTile(preset: preset, trailingSpace: 38, showWidgetBadge: index < 4)
-                                .frame(height: tileHeight)
-                                .opacity(draggingID == preset.id ? 0.55 : 1)
-                                .overlay(alignment: .bottomTrailing) {
-                                    Button { editing = preset } label: {
-                                        Image(systemName: "paintpalette.fill")
-                                            .font(.system(size: 14, weight: .medium))
-                                            .foregroundStyle(DS.Colors.ink)
-                                            .frame(width: 34, height: 34)
-                                            .glass(in: Circle(), interactive: true)
-                                            .onLitWall()
-                                            .frame(width: 48, height: 48)
-                                            .contentShape(Rectangle())
-                                    }
-                                    .buttonStyle(PressStyle())
-                                    .accessibilityLabel("Change \(preset.name)")
-                                }
-                                .draggable(preset.id.uuidString) {
-                                    PresetTile(preset: preset)
-                                        .frame(width: 150, height: 100)
-                                        .onAppear { draggingID = preset.id }
-                                }
-                                .dropDestination(for: String.self) { items, _ in
-                                    defer { draggingID = nil }
-                                    guard let idString = items.first, let sourceID = UUID(uuidString: idString) else { return false }
-                                    withAnimation(move) {
-                                        store.move(from: sourceID, to: preset.id)
-                                    }
-                                    return true
-                                } isTargeted: { _ in }
-                                .contextMenu {
-                                    Button("Edit", systemImage: "slider.horizontal.3") { editing = preset }
-                                    Button("Duplicate", systemImage: "plus.square.on.square") {
-                                        withAnimation(move) { store.duplicate(preset) }
-                                    }
-                                    if index > 0 {
-                                        Button("Move earlier", systemImage: "arrow.up.left") {
-                                            withAnimation(move) { store.move(preset, offset: -1) }
-                                        }
-                                    }
-                                    if index < store.presets.count - 1 {
-                                        Button("Move later", systemImage: "arrow.down.right") {
-                                            withAnimation(move) { store.move(preset, offset: 1) }
-                                        }
-                                    }
-                                    Divider()
-                                    Button("Delete", systemImage: "trash", role: .destructive) {
-                                        withAnimation(move) { store.delete(preset) }
-                                    }
-                                }
-                        }
-                    } header: {
-                        MovieTile(ledCount: 7)
-                            .frame(height: tileHeight + 12)
-                            .padding(.bottom, 2)
-                    } footer: {
-                        Text("Drag modes to reorder — the first four appear in the Remote widget. Tap the palette to edit, or touch and hold for more actions.")
-                            .textRole(.caption)
-                            .foregroundStyle(DS.Colors.inkMuted)
-                            .padding(.top, 6)
-                    }
+                VStack(spacing: 14) {
+                    MovieTile(ledCount: 7).frame(height: tileHeight)
+                    if store.presets.isEmpty { empty } else { grid }
                 }
-                .padding(20)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 10)
             }
+            .clearsDock()
         }
         .sheet(item: $editing) { PresetEditor(preset: $0, isNew: false) }
-        .sheet(item: $creating) { PresetEditor(preset: $0, isNew: true) }
+    }
+
+    private var grid: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: typeSize.isAccessibilitySize ? 1 : 2), spacing: 14) {
+                ForEach(Array(store.presets.enumerated()), id: \.element.id) { index, preset in
+                    PresetTile(preset: preset, isInWidget: index < 4)
+                        .frame(height: tileHeight)
+                        .overlay(alignment: .topTrailing) { menu(preset, at: index) }
+                        .overlay {
+                            RoundedRectangle(cornerRadius: DS.Radius.media, style: .continuous)
+                                .strokeBorder(DS.Colors.signal, style: StrokeStyle(lineWidth: 2, dash: [6, 5]))
+                                .opacity(dropTarget == preset.id ? 1 : 0)
+                        }
+                        .draggable(preset.id.uuidString) {
+                            PresetTile(preset: preset).frame(width: 150, height: 100)
+                        }
+                        .dropDestination(for: String.self) { items, _ in
+                            guard let source = items.first.flatMap(UUID.init) else { return false }
+                            withAnimation(move) { store.move(from: source, to: preset.id) }
+                            return true
+                        } isTargeted: { isOver in
+                            if isOver { dropTarget = preset.id } else if dropTarget == preset.id { dropTarget = nil }
+                        }
+                        .contextMenu { actions(preset, at: index) }
+                }
+            }
+            Text("Drag modes to reorder them. The first four appear in the Remote widget.")
+                .textRole(.caption)
+                .foregroundStyle(DS.Colors.inkMuted)
+                .padding(.horizontal, 4)
+        }
+    }
+
+    private func menu(_ preset: Preset, at index: Int) -> some View {
+        Menu { actions(preset, at: index) } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(DS.Colors.ink)
+                .frame(width: 28, height: 28)
+                .background(DS.Colors.night.opacity(0.72), in: Circle())
+                .onLitWall()
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        // Below the strip, which runs along the top of the picture.
+        .padding(.top, 18)
+        .padding(.trailing, 2)
+        .accessibilityLabel("Change \(preset.name)")
+    }
+
+    @ViewBuilder private func actions(_ preset: Preset, at index: Int) -> some View {
+        Button("Edit", systemImage: "slider.horizontal.3") { editing = preset }
+        Button("Duplicate", systemImage: "plus.square.on.square") {
+            withAnimation(move) { store.duplicate(preset) }
+        }
+        if index > 0 {
+            Button("Move earlier", systemImage: "arrow.up.left") {
+                withAnimation(move) { store.move(preset, offset: -1) }
+            }
+        }
+        if index < store.presets.count - 1 {
+            Button("Move later", systemImage: "arrow.down.right") {
+                withAnimation(move) { store.move(preset, offset: 1) }
+            }
+        }
+        Divider()
+        Button("Delete", systemImage: "trash", role: .destructive) {
+            withAnimation(move) { store.delete(preset) }
+        }
+    }
+
+    private var empty: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "square.grid.2x2")
+                .font(.system(size: 24, weight: .medium))
+                .foregroundStyle(DS.Colors.inkMuted)
+                .accessibilityHidden(true)
+            VStack(spacing: 4) {
+                Text("No modes yet")
+                    .textRole(.heading)
+                    .foregroundStyle(DS.Colors.ink)
+                Text("A mode keeps a light you like, with its colour, brightness and speed.")
+                    .textRole(.secondary)
+                    .foregroundStyle(DS.Colors.inkMuted)
+                    .multilineTextAlignment(.center)
+            }
+            VStack(spacing: 10) {
+                Button("Create mode") { router.createMode() }
+                    .buttonStyle(PrimaryButtonStyle(fillsWidth: true))
+                Button("Restore defaults") { withAnimation(move) { store.restoreBuiltIns() } }
+                    .buttonStyle(SecondaryButtonStyle(fillsWidth: true))
+            }
+        }
+        .padding(24)
+        .paperCard()
     }
 }
 
 struct PresetTile: View {
     var preset: Preset
-    var trailingSpace: CGFloat = 0
-    var showWidgetBadge: Bool = false
+    var isInWidget = false
     @State private var strip = StripController.shared
 
     var body: some View {
         Button { Lights.apply(preset.look) } label: {
-            ModeTile(
-                name: preset.name,
-                symbol: preset.symbol,
-                sample: LookSample(preset.look),
-                isOn: isOn,
-                trailingSpace: trailingSpace
-            )
-            .overlay(alignment: .topTrailing) {
-                if showWidgetBadge {
-                    Image(systemName: "square.grid.2x2.fill")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(DS.Colors.ink)
-                        .padding(6)
-                        .background(DS.Colors.paper.opacity(0.78), in: Circle())
-                        .onLitWall()
-                        .padding(.top, 28)
-                        .padding(.trailing, 9)
+            ModeTile(name: preset.name, symbol: preset.symbol, sample: LookSample(preset.look), isOn: isOn,
+                     cue: preset.look.cue, isInWidget: isInWidget)
+                .overlay {
+                    if !Lights.canChange {
+                        RoundedRectangle(cornerRadius: DS.Radius.media, style: .continuous)
+                            .fill(DS.Wall.shade.opacity(0.4))
+                    }
                 }
-            }
-            .overlay {
-                if !Lights.canChange {
-                    RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous)
-                        .fill(DS.Wall.shade.opacity(0.4))
-                }
-            }
         }
         .buttonStyle(PressStyle())
         .disabled(!Lights.canChange)
@@ -151,7 +166,8 @@ struct MovieTile: View {
                 name: label,
                 symbol: mac.isAudioReactive ? "waveform" : "tv.fill",
                 sample: LookSample(colours: Self.picture, ledCount: ledCount),
-                isOn: mac.isMovieOn
+                isOn: mac.isMovieOn,
+                cue: "Follows your Mac"
             )
         }
         .buttonStyle(PressStyle())

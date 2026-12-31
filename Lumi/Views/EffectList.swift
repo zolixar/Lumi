@@ -25,10 +25,13 @@ struct EffectList: View {
                     FlowLayout(spacing: 8) {
                         ForEach(StripEffect.all.filter { $0.style == style }) { effect in
                             Button { onSelect(effect) } label: {
-                                HStack(spacing: 5) {
-                                    ForEach(Array(effect.colours.enumerated()), id: \.offset) { _, colour in
-                                        LightDot(colour: colour.color, size: 18)
+                                HStack(spacing: 8) {
+                                    HStack(spacing: -4) {
+                                        ForEach(Array(effect.colours.enumerated()), id: \.offset) { _, colour in
+                                            LightDot(colour: colour.color, size: 14)
+                                        }
                                     }
+                                    Text(effect.shortName).multilineTextAlignment(.leading)
                                 }
                             }
                             .buttonStyle(ChoiceButtonStyle(isChosen: selection == effect.code))
@@ -55,7 +58,7 @@ private struct FlowLayout: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         for (subview, frame) in zip(subviews, arrange(subviews, width: bounds.width)) {
-            subview.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: .unspecified)
+            subview.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: ProposedViewSize(frame.size))
         }
     }
 
@@ -63,7 +66,9 @@ private struct FlowLayout: Layout {
         var origin = CGPoint.zero
         var rowHeight: CGFloat = 0
         return subviews.map { subview in
-            let size = subview.sizeThatFits(.unspecified)
+            var size = subview.sizeThatFits(.unspecified)
+            // Very large words get a line of their own, and break if they need more.
+            if size.width > width { size = subview.sizeThatFits(ProposedViewSize(width: width, height: nil)) }
             if origin.x > 0, origin.x + size.width > width {
                 origin = CGPoint(x: 0, y: origin.y + rowHeight + spacing)
                 rowHeight = 0
@@ -82,7 +87,7 @@ private extension StripEffect.Style {
         switch self {
         case .fade: "Melts smoothly from one colour into the next"
         case .jump: "Switches colour in rhythmic steps"
-        case .blink: "Pulses and flashes on and off"
+        case .blink: "Flashes on and off"
         }
     }
 

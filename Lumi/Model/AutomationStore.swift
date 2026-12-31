@@ -47,6 +47,17 @@ final class AutomationStore {
         automations = Array(list.prefix(Self.limit)).sorted { $0.resolvedStart() < $1.resolvedStart() }
     }
 
+    /// A copy right after the original, switched off so the two don't both run.
+    func duplicate(_ automation: Automation) {
+        guard automations.count < Self.limit else { return }
+        var copy = automation
+        copy.id = UUID()
+        copy.name = "\(automation.title) copy"
+        copy.isEnabled = false
+        copy.skipUntil = nil
+        save(copy)
+    }
+
     /// Skips the very next upcoming event across all automations (or for a specific automation).
     func skipNext(for id: UUID? = nil, after now: Date = .now) {
         let targetEvent: Automation.Event?
@@ -130,12 +141,12 @@ extension Automation {
     /// 1...7 starting on the first day of the week here.
     static var weekdays: [Int] { (0..<7).map { (Calendar.current.firstWeekday - 1 + $0) % 7 + 1 } }
 
-    var endingText: String {
+    func endingText(presets: [Preset]) -> String {
         let endLabel = Self.anchorHeadline(anchor: endAnchor, offset: endOffset, resolved: resolvedEnd())
         let suffix = endsNextDay ? " the next day" : ""
         switch ending {
         case .off: return "Turns off at \(endLabel)\(suffix)"
-        case .change: return "Changes to \(endLook.name) at \(endLabel)\(suffix)"
+        case .change: return "Changes to \(endLook.name(in: presets)) at \(endLabel)\(suffix)"
         case .nothing: return "Stays on"
         }
     }

@@ -15,7 +15,8 @@ struct PresetEditor: View {
                         name: trimmedName.isEmpty ? "New mode" : trimmedName,
                         symbol: preset.symbol,
                         sample: LookSample(preset.look, ledCount: 7),
-                        isOn: false
+                        isOn: false,
+                        cue: preset.look.cue
                     )
                     .frame(height: 132)
 
@@ -35,7 +36,7 @@ struct PresetEditor: View {
                 }
                 .padding(20)
             }
-            .onCanvas()
+            .onAppCanvas()
             .navigationTitle(isNew ? "New mode" : "Edit mode")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -60,14 +61,14 @@ struct PresetEditor: View {
     }
 
     private var symbols: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 8), spacing: 7) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 6), spacing: 8) {
             ForEach(Preset.symbols, id: \.self) { symbol in
                 let isSelected = preset.symbol == symbol
                 Button {
                     preset.symbol = symbol
                 } label: {
                     Image(systemName: symbol)
-                        .font(.system(size: 15, weight: .medium))
+                        .font(.system(size: 16, weight: .medium))
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .foregroundStyle(isSelected ? DS.Colors.onSignal : DS.Colors.ink)
                         .background(isSelected ? DS.Colors.signal : DS.Colors.tint, in: Circle())

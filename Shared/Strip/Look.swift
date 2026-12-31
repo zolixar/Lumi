@@ -66,6 +66,20 @@ struct Look: Codable, Hashable, Sendable {
     }
 }
 
+extension Look {
+    /// What to call this light: the mode it is, its effect or scene, its colour, or the mode with the same colour at another brightness.
+    func name(in presets: [Preset]) -> String {
+        if let preset = presets.first(where: { $0.look.matches(self) }) { return preset.name }
+        switch mode {
+        case .effect: return effect.name
+        case .scene: return scene.name
+        case .colour:
+            if let swatch = Swatch.grid.joined().first(where: { $0.rgb == colour }) { return swatch.name }
+            return presets.first { $0.look.mode == .colour && $0.look.colour == colour }?.name ?? Swatch.customName
+        }
+    }
+}
+
 extension LightState {
     var look: Look {
         get { Look(mode: mode, colour: colour, brightness: brightness, effectCode: effectCode, effectSpeed: effectSpeed, scene: scene) }

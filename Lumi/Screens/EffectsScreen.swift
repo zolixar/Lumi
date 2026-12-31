@@ -8,17 +8,18 @@ struct EffectsScreen: View {
 
     @State private var strip = StripController.shared
     @State private var tab: SectionTab = .living
+    @State private var isTuning = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
 
+    private var isReachable: Bool { strip.link == .connected || Lights.isRelayingViaMac }
+
     private var effectSelection: UInt8? {
-        (strip.link == .connected || Lights.isRelayingViaMac) && strip.light.isOn && strip.light.mode == .effect
-            ? strip.light.effectCode : nil
+        isReachable && strip.light.isOn && strip.light.mode == .effect ? strip.light.effectCode : nil
     }
 
     private var sceneSelection: AmbientScene? {
-        (strip.link == .connected || Lights.isRelayingViaMac) && strip.light.isOn && strip.light.mode == .scene
-            ? strip.light.scene : nil
+        isReachable && strip.light.isOn && strip.light.mode == .scene ? strip.light.scene : nil
     }
 
     /// The colour of what is playing. Grey while nothing is.
@@ -28,13 +29,22 @@ struct EffectsScreen: View {
         return nil
     }
 
-    private var isAnimatingActive: Bool {
-        sceneSelection != nil || effectSelection != nil
-    }
-
     var body: some View {
         RoomScreen(title: "Effects") {
-            VStack(spacing: 0) {
+            ScrollView {
+                Group {
+                    if tab == .living {
+                        livingLightGrid
+                    } else {
+                        EffectList(selection: effectSelection) { effect in Lights.setEffect(effect) }
+                            .opacity(Lights.canChange ? 1 : 0.6)
+                    }
+                }
+                .disabled(!Lights.canChange)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 10)
+            }
+            .safeAreaBar(edge: .top, spacing: 0) {
                 SegmentedControl(
                     options: [
                         .init(value: SectionTab.living, title: "Living Light", icon: "sparkles"),
@@ -43,65 +53,81 @@ struct EffectsScreen: View {
                     selection: $tab
                 )
                 .padding(.horizontal, 20)
-                .padding(.top, 14)
-                .padding(.bottom, 6)
-
-                ScrollView {
-                    if tab == .living {
-                        livingLightGrid
-                            .disabled(!Lights.canChange)
-                            .padding(20)
-                    } else {
-                        EffectList(selection: effectSelection) { effect in Lights.setEffect(effect) }
-                            .disabled(!Lights.canChange)
-                            .opacity(Lights.canChange ? 1 : 0.6)
-                            .padding(20)
-                    }
-                }
-                .safeAreaInset(edge: .bottom, spacing: 0) { dock }
+                .padding(.bottom, 8)
             }
+            .safeAreaInset(edge: .bottom, spacing: 0) { controls.padding(.bottom, TabDock.reserved - 4) }
         }
         .onAppear {
             if strip.light.mode == .effect { tab = .hardware }
         }
     }
 
-    /// Floats over the scenes, so the light can be tuned while they scroll.
-    private var dock: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(dockTitle)
-                    .textRole(.heading)
-                    .foregroundStyle(DS.Colors.ink)
-                Spacer()
-                if isAnimatingActive {
-                    StatusLabel(text: "Active", isActive: true)
+    /// One line over the scenes. A tap opens the sliders, another puts them away.
+    private var controls: some View {
+        VStack(spacing: 0) {
+            Button {
+                withAnimation(reduceMotion ? DS.Motion.fade : DS.Motion.slide) { isTuning.toggle() }
+            } label: {
+                HStack(spacing: 10) {
+                    LightDot(colour: lightColour ?? DS.Colors.control, size: 14)
+                    Text(playing)
+                        .textRole(.secondary, weight: .medium)
+                        .foregroundStyle(DS.Colors.ink)
+                        .lineLimit(1)
+                    Spacer(minLength: 6)
+                    if !isTuning, !typeSize.isAccessibilitySize {
+                        HStack(spacing: 4) {
+                            Image(systemName: "sun.max.fill")
+                            Text("\(strip.light.brightness)%")
+                            Image(systemName: "hare.fill").padding(.leading, 6)
+                            Text("\(strip.light.effectSpeed)%")
+                        }
+                        .textRole(.caption, weight: .medium)
+                        .monospacedDigit()
+                        .foregroundStyle(DS.Colors.inkMutedOnGlass)
+                        .fixedSize()
+                        .transition(.opacity)
+                    }
+                    Image(systemName: "chevron.up")
+                        .font(.system(.footnote, weight: .semibold))
+                        .foregroundStyle(DS.Colors.inkMutedOnGlass)
+                        .rotationEffect(.degrees(isTuning ? 180 : 0))
                 }
+                .padding(.horizontal, 18)
+                .frame(minHeight: 50)
+                .contentShape(Rectangle())
             }
-            PercentSlider(
-                kind: .brightness,
-                value: Binding(get: { strip.light.brightness }, set: { Lights.setBrightness($0) }),
-                light: lightColour
-            )
-            PercentSlider(
-                kind: .speed,
-                value: Binding(get: { strip.light.effectSpeed }, set: { Lights.setEffectSpeed($0) })
-            )
+            .buttonStyle(PressStyle())
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel("Brightness and speed")
+            .accessibilityValue("\(playing), brightness \(strip.light.brightness) percent, speed \(strip.light.effectSpeed) percent")
+            .accessibilityHint(isTuning ? "Hides the sliders" : "Shows the sliders")
+
+            if isTuning {
+                VStack(spacing: 8) {
+                    PercentSlider(kind: .brightness,
+                                  value: Binding(get: { strip.light.brightness }, set: { Lights.setBrightness($0) }), light: lightColour)
+                    PercentSlider(kind: .speed,
+                                  value: Binding(get: { strip.light.effectSpeed }, set: { Lights.setEffectSpeed($0) }))
+                }
+                .padding(.horizontal, 12)
+                .padding(.bottom, 12)
+                .transition(.opacity)
+            }
         }
         .disabled(!Lights.canChange)
-        .opacity(Lights.canChange ? 1 : 0.6)
         // It covers what is behind it, so its text stops growing before the scenes are out of sight.
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-        .padding(16)
-        .glass(in: RoundedRectangle(cornerRadius: DS.Radius.bar, style: .continuous), carriesText: true)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
+        .glass(in: RoundedRectangle(cornerRadius: isTuning ? DS.Radius.nav : 25, style: .continuous), backing: DS.Colors.paper.opacity(0.5))
+        .frame(maxWidth: 440)
+        .padding(.horizontal, 16)
     }
 
-    private var dockTitle: String {
+    private var playing: String {
         if let scene = sceneSelection { return scene.name }
-        if effectSelection != nil { return strip.light.effect.name }
-        return "Brightness & speed"
+        if effectSelection != nil { return strip.light.effect.shortName }
+        return "Nothing playing"
     }
 
     private var livingLightGrid: some View {
@@ -114,7 +140,7 @@ struct EffectsScreen: View {
                 ForEach(AmbientScene.allCases) { scene in
                     let isSelected = sceneSelection == scene
                     Button { Lights.setScene(scene) } label: {
-                        LivingSceneCard(scene: scene, isSelected: isSelected, reduceMotion: reduceMotion, isDimmed: !Lights.canChange)
+                        LivingSceneCard(scene: scene, isSelected: isSelected, isDimmed: !Lights.canChange)
                     }
                     .buttonStyle(PressStyle())
                     .accessibilityLabel("\(scene.name), \(scene.subtitle)")
@@ -125,25 +151,30 @@ struct EffectsScreen: View {
     }
 }
 
+/// Only the scene that is on moves. The others show all their colours at once and stand still.
 private struct LivingSceneCard: View {
     var scene: AmbientScene
     var isSelected: Bool
-    var reduceMotion: Bool
-    var isDimmed: Bool = false
-    @ScaledMetric(relativeTo: .footnote) private var height: CGFloat = 136
+    var isDimmed: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .footnote) private var height: CGFloat = 140
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
-            if reduceMotion {
-                LookSample(colours: scene.colours, ledCount: 4)
-            } else {
-                TimelineView(.animation(minimumInterval: 1 / 20)) { context in
+            if isSelected, !reduceMotion {
+                TimelineView(.animation(minimumInterval: 1 / 12)) { context in
                     let t = context.date.timeIntervalSinceReferenceDate
-                    let s0 = scene.sample(at: t, speed: 50)
-                    let s1 = scene.sample(at: t + 0.9, speed: 50)
-                    let s2 = scene.sample(at: t + 1.8, speed: 50)
-                    LookSample(colours: [s0.colour, s1.colour, s2.colour, s1.colour], ledCount: 4)
+                    let colours = [0, 0.9, 1.8, 0.9].map { scene.sample(at: t + $0, speed: 50).colour }
+                    LookSample(colours: colours, ledCount: 4)
                 }
+            } else {
+                LookSample(colours: scene.colours, ledCount: 4)
+                    .overlay {
+                        LinearGradient(colors: scene.colours.map { $0.color.opacity(0.34) }, startPoint: .topLeading, endPoint: .bottomTrailing)
+                            .blendMode(.screen)
+                            .padding(.top, 24)
+                            .mask(LinearGradient(colors: [DS.Wall.shade, DS.Wall.shade.opacity(0)], startPoint: .top, endPoint: .bottom))
+                    }
             }
 
             VStack(alignment: .leading, spacing: 3) {
@@ -160,11 +191,11 @@ private struct LivingSceneCard: View {
             }
             .padding(12)
         }
-        .overlay(alignment: .topTrailing) {
+        .overlay(alignment: .topLeading) {
             if isSelected {
                 OnBadge()
-                    .padding(.top, 28)
-                    .padding(.trailing, 10)
+                    .padding(.top, 30)
+                    .padding(.leading, 10)
             }
         }
         .frame(height: height)

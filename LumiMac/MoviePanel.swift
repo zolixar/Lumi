@@ -1,5 +1,11 @@
 import SwiftUI
 
+/// Whether the panel stays open while other apps are used, such as a video player.
+@MainActor @Observable
+final class PanelPin {
+    var isOn = false
+}
+
 struct MoviePanel: View {
     enum Tab: String, CaseIterable {
         case lights = "Lights"
@@ -16,10 +22,14 @@ struct MoviePanel: View {
     }
 
     @Bindable var movie: MovieMode
+    @Bindable var pin: PanelPin
     var quit: () -> Void
 
     @State private var tab: Tab = .lights
     @State private var triggers = MacTriggers.shared
+    @State private var quickColours = QuickColourStore.shared
+    @State private var showsEffects = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var strip: StripController { movie.strip }
     private var link: StripController.Link { strip.link }
@@ -49,6 +59,8 @@ struct MoviePanel: View {
                 .padding(.top, 10)
                 .padding(.bottom, 10)
             }
+            // A mouse's wide scroll bar would push the cards out of line with the wall.
+            .scrollIndicators(.never)
             .frame(height: 372)
 
             footer
@@ -76,11 +88,23 @@ struct MoviePanel: View {
                     .monospacedDigit()
                     .foregroundStyle(DS.Colors.inkMutedOnGlass)
             }
+            Button { pin.isOn.toggle() } label: {
+                Image(systemName: pin.isOn ? "pin.fill" : "pin")
+                    .font(.system(size: 13, weight: .medium))
+                    .frame(width: 28, height: 28)
+                    .background(pin.isOn ? DS.Colors.selection : DS.Colors.tint, in: Circle())
+                    .contentShape(Circle())
+            }
+            .buttonStyle(PressStyle())
+            .padding(.leading, 4)
+            .help(pin.isOn ? "Close when you click elsewhere" : "Keep open while you use other apps")
+            .accessibilityLabel("Keep panel open")
+            .accessibilityAddTraits(pin.isOn ? [.isToggle, .isSelected] : .isToggle)
         }
         .textRole(.heading)
         .foregroundStyle(DS.Colors.ink)
         .padding(.horizontal, 14)
-        .padding(.top, 12)
+        .padding(.top, 10)
         .padding(.bottom, 8)
     }
 
@@ -130,17 +154,22 @@ struct MoviePanel: View {
             }
 
             if let endsAt = strip.sleepTimerEndsAt {
-                HStack(spacing: 6) {
-                    Image(systemName: "moon.zzz.fill")
-                    Text("Fading off \(Text(endsAt, style: .timer))").monospacedDigit()
-                    Spacer()
-                    Button("Cancel") { strip.cancelSleepTimer() }
-                        .buttonStyle(.plain)
-                        .fontWeight(.semibold)
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    HStack(spacing: 8) {
+                        GlassRingMedallion(progress: endsAt.timeIntervalSince(context.date) / max(strip.sleepTimerTotal, 1), valueText: "", label: "",
+                                           color: DS.Colors.sigSleep, highlight: DS.Colors.sigAI, lineWidth: 4, showsValue: false)
+                            .frame(width: 26, height: 26)
+                            .accessibilityHidden(true)
+                        Text("Fading off \(Text(endsAt, style: .timer))").monospacedDigit()
+                        Spacer()
+                        Button("Cancel") { strip.cancelSleepTimer() }
+                            .buttonStyle(.plain)
+                            .fontWeight(.semibold)
+                    }
+                    .textRole(.secondary, weight: .medium)
+                    .foregroundStyle(DS.Colors.ink)
+                    .wallChip()
                 }
-                .textRole(.secondary, weight: .medium)
-                .foregroundStyle(DS.Colors.ink)
-                .wallChip()
             }
 
             if movie.needsPermission {
@@ -156,21 +185,14 @@ struct MoviePanel: View {
             WallView(light: displayedLight, isLive: movie.isOn ? isFollowing : (link == .connected), tapeY: 22)
         }
         .onLitWall()
-        .pictureTile()
+        .pictureTile(radius: DS.Radius.media)
         .padding(.horizontal, 12)
     }
 
     private var headerTitle: String {
         if movie.isOn { return movie.isAudioReactive ? "Movie + Music" : "Movie mode" }
         if !strip.light.isOn { return "Lights off" }
-        switch strip.light.mode {
-        case .colour:
-            return movie.presets.first { $0.look.matches(strip.light.look) }?.name ?? Swatch.name(for: strip.light.colour)
-        case .effect:
-            return strip.light.effect.name
-        case .scene:
-            return strip.light.scene.name
-        }
+        return strip.light.look.name(in: movie.presets)
     }
 
     private var statusSubtitle: String {
@@ -216,43 +238,43 @@ struct MoviePanel: View {
         VStack(alignment: .leading, spacing: 12) {
             // Brightness
             macCard {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Label("Brightness", systemImage: "sun.max.fill")
-                            .textRole(.row)
-                            .foregroundStyle(DS.Colors.ink)
-                        Spacer()
-                        Text("\(strip.light.brightness)%")
-                            .textRole(.body)
-                            .monospacedDigit()
-                            .foregroundStyle(DS.Colors.inkMuted)
+                VStack(spacing: 8) {
+                    PercentSlider(
+                        kind: .brightness,
+                        value: Binding(get: { strip.light.brightness }, set: { level in
+                            movie.applyFromMac { $0.setBrightness(level) }
+                        }),
+                        light: strip.light.isOn ? strip.light.look.colours[0].color : nil
+                    )
+                    if !movie.isOn, strip.light.isOn, strip.light.mode != .colour {
+                        PercentSlider(
+                            kind: .speed,
+                            value: Binding(get: { strip.light.effectSpeed }, set: { speed in
+                                movie.applyFromMac { $0.setEffectSpeed(speed) }
+                            })
+                        )
                     }
-                    Slider(value: Binding(get: { Double(strip.light.brightness) }, set: { v in
-                        let pct = Int(v.rounded())
-                        movie.applyFromMac { $0.setBrightness(pct) }
-                    }), in: 1...100)
-                    .tint(strip.light.isOn ? strip.light.colour.color : DS.Colors.inkMuted)
                 }
             }
 
-            // Quick Colours (Hues + Warm White + White)
+            // Quick Colours (synced with iPhone Settings)
             macCard {
                 VStack(alignment: .leading, spacing: 9) {
                     GroupLabel(title: "Quick colours")
-                    let quickSwatches = Swatch.hues + [Swatch.warmWhite, Swatch.white]
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 5), spacing: 7) {
-                        ForEach(quickSwatches) { swatch in
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 4), spacing: 7) {
+                        ForEach(Array(quickColours.colours.enumerated()), id: \.offset) { _, rgb in
+                            let name = Swatch.name(for: rgb)
                             Button {
-                                movie.applyFromMac { $0.setColour(swatch.rgb, animated: true) }
+                                movie.applyFromMac { $0.setColour(rgb, animated: true) }
                             } label: {
                                 ColourCapsule(
-                                    colour: swatch.rgb.color,
-                                    isSelected: !movie.isOn && strip.light.isOn && strip.light.mode == .colour && strip.light.colour == swatch.rgb
+                                    colour: rgb.color,
+                                    isSelected: !movie.isOn && strip.light.isOn && strip.light.mode == .colour && strip.light.colour == rgb
                                 )
                             }
                             .buttonStyle(PressStyle())
-                            .help(swatch.name)
-                            .accessibilityLabel(swatch.name)
+                            .help(name)
+                            .accessibilityLabel(name)
                         }
                     }
                 }
@@ -288,6 +310,8 @@ struct MoviePanel: View {
                 }
             }
 
+            stripEffects
+
             // Sleep Timer & Circadian
             macCard {
                 VStack(alignment: .leading, spacing: 11) {
@@ -319,12 +343,68 @@ struct MoviePanel: View {
         }
     }
 
+    /// The controller's own patterns. There are 22, so they stay folded away until wanted.
+    private var stripEffects: some View {
+        let playing = !movie.isOn && strip.light.isOn && strip.light.mode == .effect ? strip.light.effect : nil
+        return macCard {
+            VStack(alignment: .leading, spacing: 12) {
+                Button {
+                    withAnimation(reduceMotion ? DS.Motion.fade : DS.Motion.slide) { showsEffects.toggle() }
+                } label: {
+                    HStack(spacing: 8) {
+                        GroupLabel(title: "Strip effects")
+                        Spacer()
+                        if let playing {
+                            Text(playing.shortName)
+                                .textRole(.secondary)
+                                .foregroundStyle(DS.Colors.inkMuted)
+                        }
+                        Image(systemName: "chevron.right")
+                            .font(.system(.footnote, weight: .semibold))
+                            .foregroundStyle(DS.Colors.inkMuted)
+                            .rotationEffect(.degrees(showsEffects ? 90 : 0))
+                    }
+                    .frame(minHeight: 24)
+                    .contentShape(Rectangle().inset(by: -8))
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(showsEffects ? "Open" : "Closed")
+
+                if showsEffects {
+                    ForEach(StripEffect.Style.allCases, id: \.self) { style in
+                        VStack(alignment: .leading, spacing: 7) {
+                            Text(style.rawValue)
+                                .textRole(.secondary, weight: .medium)
+                                .foregroundStyle(DS.Colors.ink)
+                            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                                ForEach(StripEffect.all.filter { $0.style == style }) { effect in
+                                    Button { movie.applyFromMac { $0.setEffect(effect) } } label: {
+                                        HStack(spacing: 7) {
+                                            HStack(spacing: -5) {
+                                                ForEach(Array(effect.colours.prefix(3).enumerated()), id: \.offset) { _, colour in
+                                                    LightDot(colour: colour.color, size: 11)
+                                                }
+                                            }
+                                            Text(effect.shortName).lineLimit(1).minimumScaleFactor(0.7)
+                                        }
+                                    }
+                                    .buttonStyle(ChoiceButtonStyle(isChosen: playing == effect, fillsWidth: true))
+                                    .accessibilityLabel(effect.name)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // MARK: Movie & Audio Tab
 
     private var movieTab: some View {
         VStack(alignment: .leading, spacing: 12) {
             if movie.isScreenDark {
-                WarningNote(text: "The screen appears completely black. Some streaming apps and browsers block screen capture (DRM). Try Firefox, Chrome, or raise Dark floor below.")
+                WarningNote(text: "The screen appears completely black. Some streaming apps and browsers block screen capture (DRM). Try Firefox, Chrome, or raise Dark scene floor below.")
             }
 
             macCard {
@@ -336,17 +416,10 @@ struct MoviePanel: View {
                             }
                         }
                     }
-                    row("Brightness", value: "\(movie.brightness)%") {
-                        Slider(value: Binding(get: { Double(movie.brightness) }, set: { movie.brightness = Int($0.rounded()) }), in: 1...100)
-                            .tint(DS.Colors.inkMuted)
-                    }
-                    row("Intensity", value: "\(movie.intensity)%") {
-                        Slider(value: Binding(get: { Double(movie.intensity) }, set: { movie.intensity = Int($0.rounded()) }), in: 0...100)
-                            .tint(DS.Colors.inkMuted)
-                    }
-                    row("Dark floor", value: movie.brightnessFloor == 0 ? "Off" : "\(movie.brightnessFloor)%") {
-                        Slider(value: Binding(get: { Double(movie.brightnessFloor) }, set: { movie.brightnessFloor = Int($0.rounded()) }), in: 0...25)
-                            .tint(DS.Colors.inkMuted)
+                    VStack(spacing: 8) {
+                        PercentSlider(kind: .brightness, value: $movie.brightness, light: movie.isOn ? movie.live.color : nil)
+                        PercentSlider(kind: .intensity, value: $movie.intensity)
+                        PercentSlider(kind: .floor, value: $movie.brightnessFloor)
                     }
                     row("Sampling") {
                         SegmentedControl(options: [
@@ -413,10 +486,10 @@ struct MoviePanel: View {
             if let next = movie.nextEvent {
                 macCard {
                     HStack(spacing: 10) {
-                        RowIcon(systemName: "clock.fill")
+                        LightDot(colour: next.look?.colours[0].color ?? DS.Wall.unlitLens, size: 14).frame(width: RowIcon.width)
                         VStack(alignment: .leading, spacing: 2) {
                             GroupLabel(title: "Next automation")
-                            Text("\(next.look == nil ? "Lights off" : "Lights on") \(next.date.formatted(.relative(presentation: .named)))")
+                            Text("\(next.look?.name(in: movie.presets) ?? "Lights off") \(next.date.formatted(.relative(presentation: .named)))")
                                 .textRole(.row)
                                 .monospacedDigit()
                                 .foregroundStyle(DS.Colors.ink)
@@ -430,15 +503,6 @@ struct MoviePanel: View {
                 VStack(alignment: .leading, spacing: 10) {
                     triggerToggle("Open at login", detail: "Keeps Siri, Wi-Fi relay & schedules ready.",
                                   isOn: Binding(get: { movie.opensAtLogin }, set: { movie.setOpensAtLogin($0) }))
-
-                    line
-                    HStack {
-                        Text("Accent colour")
-                            .textRole(.row)
-                            .foregroundStyle(DS.Colors.ink)
-                        Spacer(minLength: 12)
-                        AccentPicker().frame(width: 190)
-                    }
 
                     if movie.hasApprovedPhone {
                         line
@@ -472,7 +536,7 @@ struct MoviePanel: View {
     private func macCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         content()
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(13)
+            .padding(14)
             .paperCard()
     }
 

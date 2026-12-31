@@ -1,5 +1,35 @@
 import SwiftUI
 
+/// How well the strip is heard, from -100 dBm (hardly) to -45 dBm (right beside it).
+struct SignalBar: View {
+    var rssi: Int
+
+    private var level: Double { min(max(Double(rssi + 100) / 55, 0.04), 1) }
+
+    static func label(_ rssi: Int) -> String {
+        switch rssi {
+        case (-55)...: "Excellent"
+        case (-70)...: "Good"
+        case (-82)...: "Fair"
+        default: "Weak"
+        }
+    }
+
+    private var colour: Color {
+        switch rssi {
+        case (-70)...: DS.Colors.sigRecovery
+        case (-82)...: DS.Colors.sigGold
+        default: DS.Colors.sigStrain
+        }
+    }
+
+    var body: some View {
+        SegmentedEnergyBar(progress: level, fill: colour, height: 16)
+            .accessibilityLabel("Signal strength")
+            .accessibilityValue("\(Self.label(rssi)), \(rssi) dBm")
+    }
+}
+
 /// Built-in BLE Diagnostics & ELK-BLEDOM packet tester (eliminates bouncing back and forth to nRF Connect).
 struct StripLabView: View {
     @State private var strip = StripController.shared
@@ -8,7 +38,6 @@ struct StripLabView: View {
     @State private var timerMinute = 0
     @State private var statusBanner: String?
     private var isStatusError: Bool { statusBanner?.hasPrefix("Invalid") == true }
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         ScrollView {
@@ -19,7 +48,14 @@ struct StripLabView: View {
                     rowDivider
                     telemetryRow("Peripheral", value: strip.connectedStripName ?? "None")
                     rowDivider
-                    telemetryRow("Signal (RSSI)", value: strip.rssi.map { "\($0) dBm" } ?? "—")
+                    VStack(alignment: .leading, spacing: 0) {
+                        telemetryRow("Signal (RSSI)", value: strip.rssi.map { "\($0) dBm" } ?? "None")
+                        if let rssi = strip.rssi {
+                            SignalBar(rssi: rssi)
+                                .padding(.horizontal, 16)
+                                .padding(.bottom, 14)
+                        }
+                    }
                     rowDivider
                     telemetryRow("Held by another app", value: strip.isHeldByAnotherApp ? "Yes" : "No")
                     rowDivider
@@ -67,17 +103,9 @@ struct StripLabView: View {
                         }
                         .buttonStyle(SecondaryButtonStyle(fillsWidth: true))
 
-                        Stepper(value: $timerHour, in: 0...23) {
-                            HStack(spacing: 6) {
-                                Text("On-chip ON")
-                                    .textRole(.body)
-                                    .foregroundStyle(DS.Colors.inkMuted)
-                                Text(String(format: "%02d:%02d", timerHour, timerMinute))
-                                    .textRole(.row)
-                                    .monospacedDigit()
-                                    .foregroundStyle(DS.Colors.ink)
-                            }
-                        }
+                        DatePicker("On-chip ON time", selection: timerTime, displayedComponents: .hourAndMinute)
+                            .textRole(.row)
+                            .foregroundStyle(DS.Colors.ink)
 
                         HStack(spacing: 8) {
                             Button {
@@ -110,7 +138,8 @@ struct StripLabView: View {
                 section("Raw hex packet (characteristic FFF3)") {
                     VStack(spacing: 12) {
                         TextField("7e 00 04 01 00 00 00 00 ef", text: $rawHex)
-                            .font(.system(.callout, design: .monospaced))
+                            .font(.callout)
+                            .monospacedDigit()
                             .autocorrectionDisabled()
                             .textInputAutocapitalization(.never)
                             .field()
@@ -162,7 +191,8 @@ struct StripLabView: View {
                                             .foregroundStyle(DS.Colors.inkMuted)
                                     }
                                     Text(entry.hex)
-                                        .font(.system(.footnote, design: .monospaced))
+                                        .textRole(.caption)
+                                        .monospacedDigit()
                                         .foregroundStyle(DS.Colors.inkMuted)
                                 }
                                 .padding(.horizontal, 16)
@@ -174,20 +204,15 @@ struct StripLabView: View {
                             }
                         }
                     }
-                    .paperCard(radius: DS.Radius.list)
+                    .paperCard()
                 }
             }
             .padding(20)
         }
-        .onCanvas()
+        .onAppCanvas()
         .navigationTitle("Strip Lab")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Done") { dismiss() }
-                    .fontWeight(.semibold)
-            }
-        }
+        .doneButton()
     }
 
     private func section<Content: View>(
@@ -201,7 +226,7 @@ struct StripLabView: View {
             VStack(alignment: .leading, spacing: 0) {
                 content()
             }
-            .paperCard(radius: DS.Radius.list)
+            .paperCard()
             if let footer {
                 Text(footer)
                     .textRole(.caption)
@@ -230,7 +255,15 @@ struct StripLabView: View {
 
     private func quickTest(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) { Text(title).lineLimit(1).minimumScaleFactor(0.6) }
-            .buttonStyle(SecondaryButtonStyle(size: .compact, fillsWidth: true))
+            .buttonStyle(SecondaryButtonStyle(fillsWidth: true))
+    }
+
+    private var timerTime: Binding<Date> {
+        Binding(get: { Automation.date(timerHour * 60 + timerMinute) }, set: { date in
+            let minutes = Automation.minutes(date)
+            timerHour = minutes / 60
+            timerMinute = minutes % 60
+        })
     }
 
     private func parseHex(_ text: String) -> Data? {

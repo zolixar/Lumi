@@ -3,6 +3,8 @@ import SwiftUI
 /// The 24 hours of a day. Hours with light have its colour and a clear outline, and a line shows the time now.
 struct DayBar: View {
     var automation: Automation
+    /// The moment the line stands for.
+    var now: Date
     @Environment(\.self) private var environment
 
     private var uses24Hour: Bool {
@@ -11,7 +13,7 @@ struct DayBar: View {
     }
 
     private var currentHourFraction: CGFloat {
-        let parts = Calendar.current.dateComponents([.hour, .minute], from: .now)
+        let parts = Calendar.current.dateComponents([.hour, .minute], from: now)
         let mins = Double((parts.hour ?? 0) * 60 + (parts.minute ?? 0))
         return CGFloat(mins / (24.0 * 60.0))
     }
@@ -19,22 +21,26 @@ struct DayBar: View {
     var body: some View {
         VStack(spacing: 6) {
             Canvas { context, size in
-                context.fill(Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: size.height / 2), with: .color(DS.Colors.fill))
+                // A groove, a little darker at its upper lip.
+                let groove = Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: size.height / 2)
+                context.fill(groove, with: .color(DS.Colors.cloud))
+                context.fill(groove, with: .linearGradient(Gradient(colors: [DS.Colors.selection, DS.Colors.selection.opacity(0)]),
+                                                           startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height * 0.4)))
 
                 let insetX: CGFloat = 8
                 let usableWidth = max(size.width - insetX * 2, 1)
                 let pitch = usableWidth / 24
-                let cellSize = min(max(pitch - 2.6, 5.5), 10)
+                let cellSize = min(max(pitch - 4, 5), 9)
 
                 for hour in 0..<24 {
                     let centre = CGPoint(x: insetX + (CGFloat(hour) + 0.5) * pitch, y: size.height / 2)
-                    let cell = CGRect(x: centre.x - cellSize / 2, y: centre.y - cellSize / 2, width: cellSize, height: cellSize)
+                    let cell = CGRect(x: centre.x - cellSize / 2, y: centre.y - 7, width: cellSize, height: 14)
                     if let light = colour(at: hour)?.color {
-                        context.fill(Path(roundedRect: cell, cornerRadius: 3), with: .color(light))
-                        context.stroke(Path(roundedRect: cell.insetBy(dx: 0.5, dy: 0.5), cornerRadius: 2.5),
-                                       with: .color(light.outline(on: DS.Colors.fill, in: environment)), lineWidth: 1)
+                        context.fill(Path(roundedRect: cell, cornerRadius: cellSize / 2), with: .color(light))
+                        context.stroke(Path(roundedRect: cell.insetBy(dx: 0.5, dy: 0.5), cornerRadius: cellSize / 2),
+                                       with: .color(light.outline(on: DS.Colors.cloud, in: environment)), lineWidth: 1)
                     } else {
-                        context.fill(Path(roundedRect: cell, cornerRadius: 3), with: .color(DS.Colors.tint))
+                        context.fill(Path(roundedRect: cell, cornerRadius: cellSize / 2), with: .color(DS.Colors.selection))
                     }
                 }
 
@@ -42,10 +48,10 @@ struct DayBar: View {
                 var now = Path()
                 now.move(to: CGPoint(x: nowX, y: 2))
                 now.addLine(to: CGPoint(x: nowX, y: size.height - 2))
-                context.stroke(now, with: .color(DS.Colors.fill), style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                context.stroke(now, with: .color(DS.Colors.cloud), style: StrokeStyle(lineWidth: 5, lineCap: .round))
                 context.stroke(now, with: .color(DS.Colors.ink), style: StrokeStyle(lineWidth: 2, lineCap: .round))
             }
-            .frame(height: 24)
+            .frame(height: 26)
 
             GeometryReader { proxy in
                 ForEach([0, 6, 12, 18, 24], id: \.self) { hour in

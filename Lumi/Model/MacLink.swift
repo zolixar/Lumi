@@ -47,6 +47,8 @@ final class MacLink {
     private(set) var isScreenDark = false
     private(set) var isAudioReactive = false
     private(set) var remoteSleepTimerEndsAt: Date?
+    /// How long that timer runs in all. The Mac doesn't say, so it counts from when this iPhone first heard of it.
+    var remoteSleepTimerTotal: TimeInterval = 0
 
     /// Shown as an alert by the main view.
     var problem: MacError?
@@ -141,9 +143,9 @@ final class MacLink {
 
     /// Relays a light command through the Mac when the iPhone is out of direct Bluetooth range.
     @discardableResult
-    func relay(_ command: RelayLightCommand, patient: Bool = false) async throws -> MovieReply {
+    func relay(_ command: RelayLightCommand, patient: Bool = false, timeout: Duration? = nil) async throws -> MovieReply {
         let data = try JSONEncoder().encode(command)
-        let reply = try await ask(.lightCommand, payload: data, patient: patient)
+        let reply = try await ask(.lightCommand, payload: data, patient: patient, timeout: timeout)
         applyTelemetry(from: reply)
         adopt(reply)
         WidgetBridge.publish()
@@ -236,7 +238,8 @@ final class MacLink {
             calibration: strip.calibration,
             swapGreenBlue: strip.swapGreenBlue,
             circadianEnabled: Lights.isCircadianEnabled,
-            showFollowSun: Lights.isFollowSunFeatureEnabled
+            showFollowSun: Lights.isFollowSunFeatureEnabled,
+            quickColours: QuickColourStore.shared.colours
         )
         guard let data = try? JSONEncoder().encode(config) else { return }
         _ = try? await ask(.syncConfig, payload: data, patient: false)
@@ -262,6 +265,9 @@ final class MacLink {
         if let list = reply.displays { displays = list }
         if let dark = reply.isScreenDark { isScreenDark = dark }
         if let audio = reply.isAudioReactive { isAudioReactive = audio }
+        if let end = reply.sleepTimerEndsAt, abs(end.timeIntervalSince(remoteSleepTimerEndsAt ?? .distantPast)) > 5 {
+            remoteSleepTimerTotal = max(end.timeIntervalSinceNow, 0)
+        }
         remoteSleepTimerEndsAt = reply.sleepTimerEndsAt
     }
 
@@ -271,11 +277,11 @@ final class MacLink {
 
     // MARK: Asking
 
-    private func ask(_ action: MovieRequest.Action, payload: Data? = nil, patient: Bool = false) async throws -> MovieReply {
+    private func ask(_ action: MovieRequest.Action, payload: Data? = nil, patient: Bool = false, timeout: Duration? = nil) async throws -> MovieReply {
         defer { isWaitingForApproval = false }
         let deadline = ContinuousClock.now + .seconds(45)
         while true {
-            let reply = try await askOnce(action, payload: payload)
+            let reply = try await askOnce(action, payload: payload, timeout: timeout)
             switch reply.status {
             case .on, .off:
                 isPaired = true
@@ -294,11 +300,12 @@ final class MacLink {
         }
     }
 
-    private func askOnce(_ action: MovieRequest.Action, payload: Data?) async throws -> MovieReply {
+    /// `timeout` is for changes that make the Mac connect to the strip first.
+    private func askOnce(_ action: MovieRequest.Action, payload: Data?, timeout: Duration?) async throws -> MovieReply {
         // Fast path: try the cached Bonjour endpoint first before re-browsing the LAN.
         if let cached = cachedEndpoint {
             if let request = try? MovieRequest(action, payload: payload, deviceName: UIDevice.current.name, key: Self.signingKey()),
-               let reply = try? await MovieRemote.send(request, to: cached, timeout: .seconds(2.5)) {
+               let reply = try? await MovieRemote.send(request, to: cached, timeout: timeout ?? .seconds(2.5)) {
                 isReachable = true
                 return reply
             }
@@ -308,7 +315,7 @@ final class MacLink {
         do {
             let mac = try await MovieRemote.findMac()
             let request = try MovieRequest(action, payload: payload, deviceName: UIDevice.current.name, key: Self.signingKey())
-            let reply = try await MovieRemote.send(request, to: mac)
+            let reply = try await MovieRemote.send(request, to: mac, timeout: timeout ?? .seconds(10))
             cachedEndpoint = mac
             isReachable = true
             return reply
