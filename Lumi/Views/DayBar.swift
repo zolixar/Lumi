@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// The 24 hours of a day. Hours with light have its colour and a clear outline, and a line shows the time now.
+/// The 24 hours of a day, as lights along a dark groove. It is the same night in both themes, or pale light would look unlit
+/// on paper. A line shows the time now.
 struct DayBar: View {
     var automation: Automation
     /// The moment the line stands for.
@@ -21,11 +22,15 @@ struct DayBar: View {
     var body: some View {
         VStack(spacing: 6) {
             Canvas { context, size in
-                // A groove, a little darker at its upper lip.
-                let groove = Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: size.height / 2)
-                context.fill(groove, with: .color(DS.Colors.cloud))
-                context.fill(groove, with: .linearGradient(Gradient(colors: [DS.Colors.selection, DS.Colors.selection.opacity(0)]),
-                                                           startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height * 0.4)))
+                let bounds = CGRect(origin: .zero, size: size)
+                let groove = Path(roundedRect: bounds, cornerRadius: size.height / 2)
+                context.fill(groove, with: .color(DS.Wall.bottom))
+                context.stroke(Path(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), cornerRadius: size.height / 2),
+                               with: .color(DS.Wall.gleam.opacity(0.1)), lineWidth: 1)
+                var glow = context
+                glow.clip(to: groove)
+                glow.addFilter(.blur(radius: 4))
+                glow.opacity = 0.55
 
                 let insetX: CGFloat = 8
                 let usableWidth = max(size.width - insetX * 2, 1)
@@ -36,11 +41,12 @@ struct DayBar: View {
                     let centre = CGPoint(x: insetX + (CGFloat(hour) + 0.5) * pitch, y: size.height / 2)
                     let cell = CGRect(x: centre.x - cellSize / 2, y: centre.y - 7, width: cellSize, height: 14)
                     if let light = colour(at: hour)?.color {
+                        glow.fill(Path(roundedRect: cell.insetBy(dx: -1, dy: -1), cornerRadius: cellSize / 2), with: .color(light))
                         context.fill(Path(roundedRect: cell, cornerRadius: cellSize / 2), with: .color(light))
                         context.stroke(Path(roundedRect: cell.insetBy(dx: 0.5, dy: 0.5), cornerRadius: cellSize / 2),
-                                       with: .color(light.outline(on: DS.Colors.cloud, in: environment)), lineWidth: 1)
+                                       with: .color(light.outline(on: DS.Wall.bottom, in: environment)), lineWidth: 1)
                     } else {
-                        context.fill(Path(roundedRect: cell, cornerRadius: cellSize / 2), with: .color(DS.Colors.selection))
+                        context.fill(Path(roundedRect: cell, cornerRadius: cellSize / 2), with: .color(DS.Wall.gleam.opacity(0.16)))
                     }
                 }
 
@@ -48,8 +54,8 @@ struct DayBar: View {
                 var now = Path()
                 now.move(to: CGPoint(x: nowX, y: 2))
                 now.addLine(to: CGPoint(x: nowX, y: size.height - 2))
-                context.stroke(now, with: .color(DS.Colors.cloud), style: StrokeStyle(lineWidth: 5, lineCap: .round))
-                context.stroke(now, with: .color(DS.Colors.ink), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                context.stroke(now, with: .color(DS.Wall.bottom), style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                context.stroke(now, with: .color(DS.Wall.gleam), style: StrokeStyle(lineWidth: 2, lineCap: .round))
             }
             .frame(height: 26)
 
@@ -85,8 +91,8 @@ struct DayBar: View {
     }
 
     private func colour(at hour: Int) -> RGB? {
-        let start = automation.resolvedStart()
-        let endRaw = automation.resolvedEnd()
+        let start = automation.resolvedStart(on: now)
+        let endRaw = automation.resolvedEnd(on: now)
         let middle = hour * 60 + 30
         let first = start / 60 * 60
         let end = automation.ending == .nothing ? 24 * 60 : endRaw

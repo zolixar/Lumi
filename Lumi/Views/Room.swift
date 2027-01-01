@@ -129,12 +129,12 @@ struct ModeTile: View {
                 HStack(spacing: 5) {
                     if isOn { OnBadge() }
                     if isInWidget {
-                        Text("Widget")
-                            .font(.caption2.weight(.medium))
+                        Image(systemName: "square.grid.2x2")
+                            .font(.caption2.weight(.semibold))
                             .foregroundStyle(DS.Colors.ink)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2)
-                            .background(DS.Colors.night.opacity(0.72), in: Capsule())
+                            .padding(4)
+                            .background(DS.Colors.night.opacity(0.72), in: Circle())
+                            .accessibilityLabel("In the Remote widget")
                     }
                 }
                 .padding(.top, 30)

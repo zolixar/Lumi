@@ -67,7 +67,7 @@ private struct ModesWidgetView: View {
                 }
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SteadyStyle())
         .foregroundStyle(DS.Colors.ink)
         .padding(13)
         .changesInstantly()

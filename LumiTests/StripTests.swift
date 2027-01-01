@@ -232,6 +232,66 @@ struct StripTests {
         #expect(Lights.minutesToHandOff(endsAt: nil, isMacReady: true, now: now) == nil)
     }
 
+    /// Sends to the simulator's stand-in strip, which writes down every packet.
+    @Test @MainActor func cancellingTheSleepTimerMidFadeRestoresBrightness() async throws {
+        let strip = StripController()
+        try await strip.perform { $0.apply(.colour(RGB(255, 0, 0), brightness: 80)) }
+        func sent() -> [Int] {
+            strip.packetLog.reversed().filter { $0.hex.hasPrefix("7e 00 01") }.compactMap { Int($0.hex.split(separator: " ")[3], radix: 16) }
+        }
+        #expect(sent().last == 80)
+
+        // A one-minute timer fades from the start.
+        strip.startSleepTimer(minutes: 1)
+        for _ in 0..<100 where sent().last! >= 80 { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(sent().last! < 80 && strip.light.brightness == 80)
+
+        // Dimmed by hand meanwhile, the fade goes on from there instead of jumping back up.
+        try await strip.perform { $0.setBrightness(40) }
+        let count = sent().count
+        for _ in 0..<100 where sent().count == count { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(sent().last! < 40)
+
+        try await strip.perform { $0.cancelSleepTimer() }
+        #expect(sent().last == 40 && strip.sleepTimerEndsAt == nil)
+
+        // Switching off mid-fade mustn't brighten the strip first.
+        strip.startSleepTimer(minutes: 1)
+        try await Task.sleep(for: .seconds(1.8))
+        strip.clearPacketLog()
+        try await strip.perform { $0.setPower(false) }
+        #expect(sent().isEmpty && strip.packetLog.first?.hex == "7e 00 04 00 00 00 00 00 ef")
+    }
+
+    @Test func onlyTheNewestChangesWaitForTheMac() {
+        var outbox = MacOutbox()
+        for percent in 1...50 { outbox.add(.brightness(percent)) }
+        outbox.add(.colour(RGB(1, 2, 3)))
+        outbox.add(.effect(0x8a))
+        outbox.add(MovieSettingsPayload(brightness: 10, intensity: 20))
+        outbox.add(MovieSettingsPayload(brightness: 30))
+        #expect(outbox.next() == .light(.brightness(50)))
+        #expect(outbox.next() == .light(.effect(0x8a)))
+        #expect(outbox.next() == .settings(MovieSettingsPayload(brightness: 30, intensity: 20)))
+        #expect(outbox.next() == nil)
+
+        // A mode decides everything about the light, but not the timer.
+        outbox.add(.sleepTimer(minutes: 30))
+        outbox.add(.brightness(5))
+        outbox.add(.power(false))
+        outbox.add(.look(Preset.builtIns[0].look))
+        #expect(outbox.commands == [.sleepTimer(minutes: 30), .look(Preset.builtIns[0].look)])
+    }
+
+    @Test func relayedChangesShowBeforeTheMacAnswers() {
+        let off = LightState(isOn: false, colour: RGB(9, 9, 9), brightness: 70)
+        #expect(off.after(.brightness(30)) == LightState(isOn: true, colour: RGB(9, 9, 9), brightness: 30))
+        #expect(!off.after(.effectSpeed(20)).isOn && !off.after(.cancelSleepTimer).isOn)
+        #expect(off.after(.scene(.aurora)).mode == .scene && off.after(.power(true)).isOn)
+        let mode = Preset.builtIns[3].look
+        #expect(off.after(.look(mode)).look == mode)
+    }
+
     @Test func countdownReadsAsAClock() {
         let now = Date.now
         #expect(Lights.countdown(to: now + 65, from: now) == "1:05")

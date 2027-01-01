@@ -6,8 +6,13 @@ struct ColourSheet: View {
     @State private var savingPreset: Preset?
     @Environment(\.self) private var environment
 
+    private var isLit: Bool { Lights.isShowingLight && strip.light.isOn }
+
     /// While an effect or scene plays, no colour is chosen.
-    private var colour: RGB? { strip.light.isOn && strip.light.mode == .colour ? strip.light.colour : nil }
+    private var colour: RGB? { isLit && strip.light.mode == .colour ? strip.light.colour : nil }
+
+    /// What the brightness slider dims: the colour, or the first one of the effect or scene.
+    private var lightColour: Color? { isLit ? strip.light.look.colours[0].color : nil }
 
     var body: some View {
         NavigationStack {
@@ -17,11 +22,11 @@ struct ColourSheet: View {
                         .panel()
 
                     VStack(spacing: 16) {
-                        KelvinSlider(colour: strip.light.colour) { Lights.setColour($0, animated: false) }
+                        KelvinSlider(colour: colour) { Lights.setColour($0, animated: false) }
                         PercentSlider(
                             kind: .brightness,
                             value: Binding(get: { strip.light.brightness }, set: { Lights.setBrightness($0) }),
-                            light: strip.light.colour.color
+                            light: lightColour
                         )
                     }
                     .panel()

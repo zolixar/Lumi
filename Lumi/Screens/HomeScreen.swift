@@ -15,7 +15,7 @@ struct HomeScreen: View {
     @State private var pageHeight: CGFloat = 0
     @State private var deckHeight: CGFloat = 0
     /// The wall fills what the controls leave, and is never crushed by them.
-    private var wallHeight: CGFloat { max(220, pageHeight - deckHeight - 20) }
+    private var wallHeight: CGFloat { max(220, pageHeight - TabDock.reserved - deckHeight - 20) }
     @Environment(Router.self) private var router
     @State private var wallDragStartBrightness: Int?
     @State private var wallDragHUD: Int?
@@ -35,10 +35,10 @@ struct HomeScreen: View {
         return light
     }
 
-    /// The colour of the brightness slider: the light itself, or grey while it is off.
+    /// The colour of the brightness slider: the light itself, or grey while it is off or out of reach.
     private var lightColour: Color? {
         if mac.isMovieOn { return (mac.liveColour ?? RGB(90, 165, 255)).color }
-        return light.isOn ? light.look.colours[0].color : nil
+        return Lights.isShowingLight && light.isOn ? light.look.colours[0].color : nil
     }
 
     var body: some View {
@@ -68,7 +68,7 @@ struct HomeScreen: View {
         return ZStack {
             VStack(alignment: .leading, spacing: 0) {
                 statusBadges.padding(.top, 56)
-                Spacer(minLength: 14)
+                Spacer(minLength: 8)
                 HStack(alignment: .bottom, spacing: 14) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(headline)
@@ -375,7 +375,6 @@ struct HomeScreen: View {
                     }
                 }
                 .disabled(!Lights.canChange)
-                .opacity(Lights.canChange ? 1 : 0.6)
             }
             .padding(14)
             .paperCard()

@@ -13,6 +13,7 @@ struct LuminousSlider: View {
     @State private var detent = 0
     @State private var isDragging = false
     @Environment(\.self) private var environment
+    @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     #if os(macOS)
@@ -64,32 +65,42 @@ struct LuminousSlider: View {
             .overlay {
                 GeometryReader { proxy in
                     let width = proxy.size.width
-                    // A sliver is always filled, so the slider can be told from a field at its lowest value.
-                    let filled = max(12, width * fraction)
+                    // The thumb always has room, so the slider can be told from a field at its lowest value.
+                    let filled = max(20, width * fraction)
                     label
-                        .foregroundStyle(lightColour?.label(in: environment) ?? DS.Colors.onSignal)
+                        .foregroundStyle(fillLabel)
                         .frame(width: width, height: proxy.size.height)
-                        .background(lightColour ?? DS.Colors.inkMuted)
+                        .background(fill)
                         // Light on the upper ridge, away from the words.
                         .overlay(alignment: .top) {
                             LinearGradient(colors: [DS.Wall.gleam.opacity(0.5), DS.Wall.gleam.opacity(0)], startPoint: .top, endPoint: .bottom)
                                 .frame(height: proxy.size.height * 0.2)
                         }
-                        // The thumb. Pale light hardly differs from the track, so it has a dark edge.
+                        // Pale light hardly differs from the track, so the end of the fill has an edge, and so does the thumb.
+                        .overlay(alignment: .leading) { Capsule().strokeBorder(edge).frame(width: filled) }
                         .overlay(alignment: .leading) {
-                            Rectangle().fill(DS.Wall.gleam).frame(width: 4)
-                                .overlay(alignment: .trailing) { Rectangle().fill(DS.Colors.control).frame(width: 1) }
-                                .offset(x: filled - 4)
+                            Capsule()
+                                .fill(DS.Wall.gleam)
+                                .strokeBorder(DS.Colors.charcoal.opacity(0.35), lineWidth: 0.5)
+                                .shadow(color: DS.Wall.shade.opacity(0.28), radius: 1.5, y: 0.5)
+                                .frame(width: 4)
+                                .padding(.vertical, 7)
+                                .offset(x: filled - 12)
                         }
-                        .mask(alignment: .leading) { Rectangle().frame(width: filled) }
+                        .mask(alignment: .leading) { Capsule().frame(width: filled) }
                         .animation(isDragging || reduceMotion ? nil : DS.Motion.slide, value: filled)
                         .contentShape(Rectangle())
                         .gesture(drag(across: width))
                 }
             }
             .clipShape(Capsule())
-            .overlay(Capsule().strokeBorder(isDragging ? DS.Colors.control : lightColour?.outline(on: DS.Colors.paper, in: environment) ?? DS.Colors.edge))
+            .overlay(Capsule().strokeBorder(isDragging ? DS.Colors.control : edge))
     }
+
+    /// While it can't be used it is a quiet grey, and stays easy to read.
+    private var fill: Color { isEnabled ? lightColour ?? DS.Colors.inkMuted : DS.Colors.mat }
+    private var fillLabel: Color { isEnabled ? lightColour?.label(in: environment) ?? DS.Colors.onSignal : DS.Colors.ink }
+    private var edge: Color { isEnabled ? lightColour?.outline(on: DS.Colors.paper, in: environment) ?? DS.Colors.edge : DS.Colors.edge }
 
     private func change(by amount: Int) { value = min(max(value + amount, range.lowerBound), range.upperBound) }
 
@@ -167,20 +178,22 @@ struct PercentSlider: View {
 /// White light from 1800 K candlelight to 8500 K cool ice. It starts at the warmth of the colour that is on,
 /// and steps back while that colour isn't a white.
 struct KelvinSlider: View {
-    var colour: RGB
+    /// nil while no colour is on.
+    var colour: RGB?
     var onCommit: (RGB) -> Void
 
     /// What was last chosen here. Several temperatures give nearly the same colour, so it can't be read back exactly.
     @State private var chosen: Double?
     private let range = RGB.kelvinRange
 
-    init(colour: RGB, onCommit: @escaping (RGB) -> Void) {
+    init(colour: RGB?, onCommit: @escaping (RGB) -> Void) {
         self.colour = colour
         self.onCommit = onCommit
     }
 
     /// nil while the colour isn't a white.
     private var kelvin: Double? {
+        guard let colour else { return nil }
         if let chosen, RGB(kelvin: chosen) == colour { return chosen }
         return colour.approximateKelvin
     }

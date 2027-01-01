@@ -190,26 +190,61 @@ final class MovieMode {
         await performOneShot { $0.setPower(targetOn) }
     }
 
-    func applyFromMac(_ change: @escaping (StripController) -> Void) {
-        Task {
-            if isOn { await stop() }
-            if strip.link == .connected {
-                change(strip)
-                scheduleReleaseIfIdle()
-            } else {
-                await performOneShot(change)
+    /// Changes made while movie mode ends or the strip connects.
+    struct WaitingChanges {
+        /// Dragged, so each makes many changes, of which only the last matters.
+        enum Slider { case brightness, speed }
+
+        private var list: [(slider: Slider?, change: (StripController) -> Void)] = []
+        var isEmpty: Bool { list.isEmpty }
+        var count: Int { list.count }
+
+        mutating func add(_ slider: Slider?, _ change: @escaping (StripController) -> Void) {
+            if let slider { list.removeAll { $0.slider == slider } }
+            list.append((slider, change))
+        }
+
+        mutating func takeAll() -> [(StripController) -> Void] {
+            defer { list = [] }
+            return list.map(\.change)
+        }
+    }
+
+    @ObservationIgnored private var waiting = WaitingChanges()
+    @ObservationIgnored private var waitingTask: Task<Void, Never>?
+
+    func applyFromMac(_ slider: WaitingChanges.Slider? = nil, _ change: @escaping (StripController) -> Void) {
+        if !isRunning, strip.link == .connected, waiting.isEmpty {
+            change(strip)
+            scheduleReleaseIfIdle()
+            return
+        }
+        waiting.add(slider, change)
+        guard waitingTask == nil else { return }
+        waitingTask = Task {
+            while !waiting.isEmpty {
+                if isRunning { await stop() }
+                // Taken only once the strip has connected, with everything that was changed meanwhile.
+                let isDone = await performOneShot { strip in
+                    for change in waiting.takeAll() { change(strip) }
+                }
+                if !isDone { _ = waiting.takeAll() }
             }
+            waitingTask = nil
         }
     }
 
     /// Connects briefly, applies a one-shot light change, then releases the strip if nothing on Mac needs to hold it.
-    func performOneShot(_ change: (StripController) -> Void) async {
+    @discardableResult
+    func performOneShot(_ change: (StripController) -> Void) async -> Bool {
+        defer { if !shouldHoldStrip { strip.disconnect() } }
         do {
             try await strip.perform(change)
+            return true
         } catch {
             log.error("one-shot light change failed: \(error, privacy: .public)")
+            return false
         }
-        if !shouldHoldStrip { strip.disconnect() }
     }
 
     // MARK: iPhone Link & Automations
@@ -219,6 +254,8 @@ final class MovieMode {
             self?.askOwner(about: name, answer: answer)
         }, perform: { [weak self] request in
             await self?.perform(request) ?? MovieReply(status: .refused)
+        }, currentState: { [weak self] in
+            self?.makeReply() ?? MovieReply(status: .off)
         })
         listener.start()
         self.listener = listener

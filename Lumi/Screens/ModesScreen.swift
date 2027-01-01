@@ -33,7 +33,12 @@ struct ModesScreen: View {
                 ForEach(Array(store.presets.enumerated()), id: \.element.id) { index, preset in
                     PresetTile(preset: preset, isInWidget: index < 4)
                         .frame(height: tileHeight)
-                        .overlay(alignment: .topTrailing) { menu(preset, at: index) }
+                        .overlay(alignment: .topTrailing) {
+                            // The tile of the mode that is on draws back inside a ring, and the button moves in with it.
+                            menu(preset, at: index)
+                                .padding(Lights.isOn(preset) ? ChosenRing.gap : 0)
+                                .motion(DS.Motion.press, value: Lights.isOn(preset))
+                        }
                         .overlay {
                             RoundedRectangle(cornerRadius: DS.Radius.media, style: .continuous)
                                 .strokeBorder(DS.Colors.signal, style: StrokeStyle(lineWidth: 2, dash: [6, 5]))
@@ -127,7 +132,6 @@ struct ModesScreen: View {
 struct PresetTile: View {
     var preset: Preset
     var isInWidget = false
-    @State private var strip = StripController.shared
 
     var body: some View {
         Button { Lights.apply(preset.look) } label: {
@@ -146,9 +150,7 @@ struct PresetTile: View {
         .sensoryFeedback(.impact, trigger: isOn) { _, new in new }
     }
 
-    private var isOn: Bool {
-        (strip.link == .connected || Lights.isRelayingViaMac) && strip.light.isOn && preset.look.matches(strip.light.look)
-    }
+    private var isOn: Bool { Lights.isOn(preset) }
 }
 
 /// Movie mode runs on the Mac, so it works even when this iPhone doesn't have the strip.

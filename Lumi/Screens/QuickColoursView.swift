@@ -97,8 +97,7 @@ struct QuickColoursView: View {
                         .foregroundStyle(DS.Colors.ink)
                         .lineLimit(1)
                     Text(activeColour.hexString)
-                        .textRole(.caption)
-                        .monospacedDigit()
+                        .font(.system(.footnote, design: .monospaced))
                         .foregroundStyle(DS.Colors.inkMuted)
                 }
                 Spacer(minLength: 4)
@@ -198,8 +197,8 @@ struct QuickColoursView: View {
     // MARK: Actions
 
     private func pick(_ colour: RGB) {
+        // `WidgetBridge` follows the store and waits for a drag to settle. Widgets may only reload so often in a day.
         store.set(colour, at: safeIndex)
-        publishChanges()
         if previewOnStrip && Lights.canChange {
             Lights.setColour(colour, animated: false)
         }

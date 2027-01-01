@@ -5,17 +5,16 @@ struct RootView: View {
     @AppStorage("appearanceMode") private var appearanceMode = AppearanceMode.standard
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let forcedScheme: ColorScheme?
+    /// The link Lumi was opened with. A sheet asked for before the first screen is there never appears, so it waits until then.
+    @State private var launchLink: URL?
+    @State private var isReady = false
 
     init() {
         var schemeOverride: ColorScheme?
         #if targetEnvironment(simulator)
         let args = ProcessInfo.processInfo.arguments
         if let idx = args.firstIndex(of: "-screen"), idx + 1 < args.count, let url = URL(string: "lumi://\(args[idx + 1])") {
-            _router = State(initialValue: {
-                let router = Router()
-                router.open(url)
-                return router
-            }())
+            _launchLink = State(initialValue: url)
         }
         if let idx = args.firstIndex(of: "-appearance"), idx + 1 < args.count {
             switch args[idx + 1].lowercased() {
@@ -39,9 +38,10 @@ struct RootView: View {
             }
         }
         .overlay(alignment: .bottom) {
-            VStack(spacing: 10) {
+            VStack(spacing: TabDock.spacing) {
                 if let toast = router.toast {
                     ToastView(toast: toast)
+                        .padding(.bottom, router.screen == .effects ? router.effectsBarHeight + TabDock.spacing : 0)
                         .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 8)))
                 }
                 TabDock()
@@ -56,7 +56,12 @@ struct RootView: View {
         .sheet(item: $router.newAutomation) { AutomationEditor(automation: $0, isNew: true) }
         .environment(router)
         // From widgets and Shortcuts. iOS hands widget links straight to the app, so they need no registered scheme.
-        .onOpenURL { router.open($0) }
+        .onOpenURL { if isReady { router.open($0) } else { launchLink = $0 } }
+        .task {
+            isReady = true
+            if let launchLink { router.open(launchLink) }
+            launchLink = nil
+        }
         .tint(DS.Colors.signal)
         .toggleStyle(InkToggleStyle())
         .preferredColorScheme(forcedScheme ?? appearanceMode.colorScheme)
@@ -79,14 +84,17 @@ struct TabDock: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var space
 
-    static let height: CGFloat = 60
-    static let gap: CGFloat = -6
+    static let height: CGFloat = 56
+    /// Above the Home Indicator.
+    static let gap: CGFloat = 4
+    /// Between the dock and what floats above it.
+    static let spacing: CGFloat = 12
     /// What a screen keeps free below its content, so its end can scroll clear of the dock.
     static let reserved: CGFloat = height + gap + 16
 
     var body: some View {
         GlassEffectContainer(spacing: 6) {
-            HStack(spacing: 12) {
+            HStack(spacing: 10) {
                 tabs
                 if let create {
                     Button(action: create.action) {
@@ -125,6 +133,7 @@ struct TabDock: View {
                             .minimumScaleFactor(0.8)
                     }
                     .foregroundStyle(isChosen ? DS.Colors.ink : DS.Colors.inkMutedOnGlass)
+                    .padding(.horizontal, 4)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background {
                         if isChosen {

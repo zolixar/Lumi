@@ -58,9 +58,12 @@ struct MoviePanel: View {
                 .padding(.horizontal, 12)
                 .padding(.top, 10)
                 .padding(.bottom, 10)
+                .background(ThinScroller())
             }
-            // A mouse's wide scroll bar would push the cards out of line with the wall.
-            .scrollIndicators(.never)
+            .scrollIndicators(.automatic)
+            // Shows that there is more below, on opening and when a part unfolds.
+            .scrollIndicatorsFlash(onAppear: true)
+            .scrollIndicatorsFlash(trigger: [tab.rawValue, "\(showsEffects)"])
             .frame(height: 372)
 
             footer
@@ -153,14 +156,14 @@ struct MoviePanel: View {
                 .labelsHidden()
             }
 
-            if let endsAt = strip.sleepTimerEndsAt {
-                TimelineView(.periodic(from: .now, by: 1)) { context in
+            if let endsAt = strip.sleepTimerEndsAt, endsAt > .now {
+                TimelineView(Countdown.ticks(to: endsAt)) { context in
                     HStack(spacing: 8) {
                         GlassRingMedallion(progress: endsAt.timeIntervalSince(context.date) / max(strip.sleepTimerTotal, 1), valueText: "", label: "",
                                            color: DS.Colors.sigSleep, highlight: DS.Colors.sigAI, lineWidth: 4, showsValue: false)
                             .frame(width: 26, height: 26)
                             .accessibilityHidden(true)
-                        Text("Fading off \(Text(endsAt, style: .timer))").monospacedDigit()
+                        Text("Fading off \(Countdown.text(to: endsAt, from: context.date))").monospacedDigit()
                         Spacer()
                         Button("Cancel") { strip.cancelSleepTimer() }
                             .buttonStyle(.plain)
@@ -242,7 +245,7 @@ struct MoviePanel: View {
                     PercentSlider(
                         kind: .brightness,
                         value: Binding(get: { strip.light.brightness }, set: { level in
-                            movie.applyFromMac { $0.setBrightness(level) }
+                            movie.applyFromMac(.brightness) { $0.setBrightness(level) }
                         }),
                         light: strip.light.isOn ? strip.light.look.colours[0].color : nil
                     )
@@ -250,7 +253,7 @@ struct MoviePanel: View {
                         PercentSlider(
                             kind: .speed,
                             value: Binding(get: { strip.light.effectSpeed }, set: { speed in
-                                movie.applyFromMac { $0.setEffectSpeed(speed) }
+                                movie.applyFromMac(.speed) { $0.setEffectSpeed(speed) }
                             })
                         )
                     }
@@ -333,10 +336,13 @@ struct MoviePanel: View {
                     }
                     if triggers.showFollowSun {
                         line
-                        let reading = CircadianLighting.reading()
-                        triggerToggle("Follow the Sun",
-                                      detail: "\(reading.phase) · \(String(reading.kelvin))K · \(reading.brightness)%",
-                                      isOn: $triggers.circadianEnabled)
+                        // A pinned panel stays open for hours.
+                        TimelineView(.periodic(from: .now, by: 60)) { context in
+                            let reading = CircadianLighting.reading(at: context.date)
+                            triggerToggle("Follow the Sun",
+                                          detail: "\(reading.phase) · \(String(reading.kelvin))K · \(reading.brightness)%",
+                                          isOn: $triggers.circadianEnabled)
+                        }
                     }
                 }
             }
@@ -489,10 +495,12 @@ struct MoviePanel: View {
                         LightDot(colour: next.look?.colours[0].color ?? DS.Wall.unlitLens, size: 14).frame(width: RowIcon.width)
                         VStack(alignment: .leading, spacing: 2) {
                             GroupLabel(title: "Next automation")
-                            Text("\(next.look?.name(in: movie.presets) ?? "Lights off") \(next.date.formatted(.relative(presentation: .named)))")
-                                .textRole(.row)
-                                .monospacedDigit()
-                                .foregroundStyle(DS.Colors.ink)
+                            TimelineView(.periodic(from: .now, by: 60)) { context in
+                                Text("\(next.look?.name(in: movie.presets) ?? "Lights off") \(Self.relative(next.date, to: context.date))")
+                                    .textRole(.row)
+                                    .monospacedDigit()
+                                    .foregroundStyle(DS.Colors.ink)
+                            }
                         }
                         Spacer()
                     }
@@ -532,6 +540,13 @@ struct MoviePanel: View {
     }
 
     // MARK: Helpers
+
+    /// "in 2 hours", counted from `now`.
+    private static func relative(_ date: Date, to now: Date) -> String {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.dateTimeStyle = .named
+        return formatter.localizedString(for: max(date, now), relativeTo: now)
+    }
 
     private func macCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         content()
@@ -584,6 +599,21 @@ struct MoviePanel: View {
             control().labelsHidden().frame(maxWidth: .infinity, alignment: .leading)
         }
     }
+}
+
+/// Keeps the scroll bar over the cards. A mouse's wide one would push them out of line with the wall.
+private struct ThinScroller: NSViewRepresentable {
+    final class Finder: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            thin()
+        }
+
+        func thin() { enclosingScrollView?.scrollerStyle = .overlay }
+    }
+
+    func makeNSView(context: Context) -> Finder { Finder() }
+    func updateNSView(_ view: Finder, context: Context) { view.thin() }
 }
 
 /// A quick colour, in full. The chosen one draws back inside a ring of ink.

@@ -88,6 +88,8 @@ final class StripController: NSObject {
     @ObservationIgnored private var transitionTask: Task<Void, Never>?
     @ObservationIgnored private var sceneTask: Task<Void, Never>?
     @ObservationIgnored private var sleepTask: Task<Void, Never>?
+    /// The last minutes of the sleep timer: the strip is dimmer than `light` says.
+    @ObservationIgnored private var isFadingToSleep = false
     @ObservationIgnored private var fadeTask: Task<Void, Never>?
     @ObservationIgnored private let log = Logger(subsystem: LumiConfiguration.bundleID, category: "strip")
 
@@ -256,11 +258,12 @@ final class StripController: NSObject {
 
     func setPower(_ on: Bool) {
         cancelTransitionsAndFades()
+        // Before the timer is cancelled, which would otherwise brighten the strip for a moment.
+        light.isOn = on
         if !on {
             stopSceneLoop()
             cancelSleepTimer()
         }
-        light.isOn = on
         remember()
         send(.power(on))
         guard on else { return }
@@ -361,6 +364,11 @@ final class StripController: NSObject {
         light.save()
         changedAt = date
         UserDefaults.standard.set(date, forKey: "lightChangedAt")
+    }
+
+    /// Shows a light that another device is about to set. `adopt` follows with what it really did.
+    func expect(_ other: LightState) {
+        if light != other { light = other }
     }
 
     private func remember() {
@@ -472,7 +480,6 @@ final class StripController: NSObject {
         let endsAt = Date.now.addingTimeInterval(total)
         sleepTimerTotal = total
         sleepTimerEndsAt = endsAt
-        let startingBrightness = light.brightness
 
         sleepTask = Task { [weak self] in
             // Fade smoothly over the final 2 minutes (or the entire timer if shorter).
@@ -488,15 +495,17 @@ final class StripController: NSObject {
                 let remaining = endsAt.timeIntervalSinceNow
                 if remaining <= 0 { break }
                 let progress = 1.0 - min(max(remaining / fadeWindow, 0), 1)
-                let dimmed = max(1, Int((Double(startingBrightness) * (1.0 - progress)).rounded()))
+                // Read each time, so the fade starts from the brightness now, not from when the timer was set.
+                let dimmed = max(1, Int((Double(self.light.brightness) * (1.0 - progress)).rounded()))
+                self.isFadingToSleep = true
                 if self.link == .connected { self.streamBrightness(dimmed) }
                 try? await Task.sleep(for: .seconds(1.5))
             }
             guard !Task.isCancelled else { return }
             self.sleepTimerEndsAt = nil
             self.sleepTimerTotal = 0
-            // Restore original brightness in memory so turning lights back on isn't stuck at 1%.
-            self.light.brightness = startingBrightness
+            self.isFadingToSleep = false
+            // The fade never touched `light.brightness`, so the lights come back on as bright as they were.
             self.setPower(false)
         }
     }
@@ -506,6 +515,9 @@ final class StripController: NSObject {
         sleepTask = nil
         sleepTimerEndsAt = nil
         sleepTimerTotal = 0
+        guard isFadingToSleep else { return }
+        isFadingToSleep = false
+        if light.isOn { send(.brightness(light.brightness)) }
     }
 
     // MARK: Organic Scene Loop

@@ -10,6 +10,7 @@ struct LocationSettingsView: View {
     @State private var latitude = ""
     @State private var longitude = ""
     @State private var isInvalid = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var cities: [SolarLocation.City] {
         SolarLocation.cities
@@ -20,15 +21,21 @@ struct LocationSettingsView: View {
     private var isSearching: Bool { !search.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                if !isSearching {
-                    if let selected { today(in: selected) }
-                    other
+        ScrollViewReader { page in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    if !isSearching {
+                        if let selected { today(in: selected) }
+                        other
+                    }
+                    list
                 }
-                list
+                .padding(20)
             }
-            .padding(20)
+            // High enough to stay clear of the keyboard.
+            .onChange(of: showsCoordinates) { _, isOpen in
+                if isOpen { withAnimation(reduceMotion ? nil : DS.Motion.slide) { page.scrollTo("coordinates", anchor: .init(x: 0.5, y: 0.2)) } }
+            }
         }
         .onAppCanvas()
         .scrollDismissesKeyboard(.interactively)
@@ -36,6 +43,16 @@ struct LocationSettingsView: View {
         .navigationTitle("Solar location")
         .navigationBarTitleDisplayMode(.inline)
         .doneButton()
+        .onChange(of: latitude) { isInvalid = false }
+        .onChange(of: longitude) { isInvalid = false }
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                // For the search field too, which would lose its results if the search were closed.
+                Button("Done") { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
+                    .fontWeight(.semibold)
+            }
+        }
     }
 
     private func today(in place: SolarLocation) -> some View {
@@ -108,7 +125,7 @@ struct LocationSettingsView: View {
                 .buttonStyle(PressStyle())
                 .accessibilityValue(showsCoordinates ? "Open" : "Closed")
 
-                if showsCoordinates { coordinates }
+                if showsCoordinates { coordinates.id("coordinates") }
             }
             .paperCard()
 
@@ -160,6 +177,7 @@ struct LocationSettingsView: View {
                 .foregroundStyle(DS.Colors.ink)
             TextField(example, text: text)
                 .keyboardType(.numbersAndPunctuation)
+                .autocorrectionDisabled()
                 .monospacedDigit()
                 .field()
                 .accessibilityLabel(title)

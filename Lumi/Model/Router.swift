@@ -8,7 +8,8 @@ final class Router {
         case home, modes, effects, automations
         var id: String { rawValue }
 
-        var title: String { rawValue.capitalized }
+        /// The word in the dock. "Automations" is too long for it, and stays the title of that screen.
+        var title: String { self == .automations ? "Schedule" : rawValue.capitalized }
 
         var symbol: String {
             switch self {
@@ -31,6 +32,8 @@ final class Router {
     var showsSettings = false
     var newMode: Preset?
     var newAutomation: Automation?
+    /// How much room the sliders of Effects take above the dock, so a message can appear above them.
+    var effectsBarHeight: CGFloat = 0
     private(set) var toast: Toast?
     @ObservationIgnored private var toastTimer: Task<Void, Never>?
 

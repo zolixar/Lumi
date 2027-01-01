@@ -9,6 +9,7 @@ struct EffectsScreen: View {
     @State private var strip = StripController.shared
     @State private var tab: SectionTab = .living
     @State private var isTuning = false
+    @Environment(Router.self) private var router
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -42,7 +43,8 @@ struct EffectsScreen: View {
                 }
                 .disabled(!Lights.canChange)
                 .padding(.horizontal, 20)
-                .padding(.vertical, 10)
+                .padding(.top, 10)
+                .padding(.bottom, 16)
             }
             .safeAreaBar(edge: .top, spacing: 0) {
                 SegmentedControl(
@@ -53,9 +55,14 @@ struct EffectsScreen: View {
                     selection: $tab
                 )
                 .padding(.horizontal, 20)
-                .padding(.bottom, 8)
+                .padding(.top, 6)
+                .padding(.bottom, 10)
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) { controls.padding(.bottom, TabDock.reserved - 4) }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                controls
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { router.effectsBarHeight = $0 }
+                    .padding(.bottom, TabDock.gap + TabDock.height + TabDock.spacing)
+            }
         }
         .onAppear {
             if strip.light.mode == .effect { tab = .hardware }

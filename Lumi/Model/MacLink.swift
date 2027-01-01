@@ -64,6 +64,19 @@ final class MacLink {
     /// Cached Bonjour endpoint so repeated calls skip discovery (~50 ms instead of ~2-4 s).
     @ObservationIgnored private var cachedEndpoint: NWEndpoint?
     @ObservationIgnored private var livePollTask: Task<Void, Never>?
+    @ObservationIgnored private var outbox = MacOutbox()
+    @ObservationIgnored private var courier: Task<Void, Never>?
+    /// The latest request. The next one waits for it, so the Mac gets them in the order they were signed.
+    @ObservationIgnored private var lastRequest: Task<MovieReply, Error>?
+    /// The light as it was before changes that the Mac hasn't confirmed yet.
+    @ObservationIgnored private var confirmedLight: LightState?
+    /// The light as it will be after them.
+    @ObservationIgnored private var expectedLight: LightState?
+    /// When a movie setting was last changed here. What the Mac reports just after may be older than that.
+    @ObservationIgnored private var settingsEditedAt: ContinuousClock.Instant?
+
+    private static let sendInterval = Duration.milliseconds(90)
+    private static let editHold = Duration.seconds(1.5)
 
     /// Runs a change from a button and shows what went wrong, if anything.
     func attempt(_ change: @escaping () async throws -> Void) {
@@ -121,35 +134,93 @@ final class MacLink {
 
     /// Adjusts Mac Movie Mode settings live from the iPhone (couch control!).
     func updateMovieSettings(_ update: MovieSettingsPayload) {
-        if let v = update.brightness { movieSettings.brightness = v }
-        if let v = update.intensity { movieSettings.intensity = v }
-        if let v = update.brightnessFloor { movieSettings.brightnessFloor = v }
-        if let v = update.reaction { movieSettings.reaction = v }
-        if let v = update.ending { movieSettings.ending = v }
-        if let v = update.samplingZone { movieSettings.samplingZone = v }
-        if let v = update.displayID { movieSettings.displayID = v }
-        if let v = update.isAudioReactive {
-            movieSettings.isAudioReactive = v
-            isAudioReactive = v
-        }
-        Task {
-            guard let data = try? JSONEncoder().encode(update),
-                  let reply = try? await ask(.movieSettings, payload: data) else { return }
-            applyTelemetry(from: reply)
-        }
+        movieSettings = movieSettings.updated(with: update)
+        if let audio = update.isAudioReactive { isAudioReactive = audio }
+        settingsEditedAt = .now
+        outbox.add(update)
+        deliver()
+    }
+
+    private func sendSettings(_ update: MovieSettingsPayload) async {
+        guard let data = try? JSONEncoder().encode(update),
+              let reply = try? await ask(.movieSettings, payload: data) else { return }
+        applyTelemetry(from: reply)
     }
 
     // MARK: Wi-Fi -> BLE Relay
 
+    /// Relays a change made on screen. It shows at once, and a newer one of the same kind takes its place if it is still waiting.
+    func relaySoon(_ command: RelayLightCommand) {
+        if strip.light != expectedLight { confirmedLight = strip.light }
+        let expected = strip.light.after(command)
+        expectedLight = expected
+        strip.expect(expected)
+        outbox.add(command)
+        deliver()
+    }
+
+    /// Sends what is waiting, one change at a time.
+    private func deliver() {
+        guard courier == nil else { return }
+        courier = Task {
+            while let message = outbox.next() {
+                let next = ContinuousClock.now + Self.sendInterval
+                switch message {
+                case .settings(let update): await sendSettings(update)
+                case .light(let command): _ = try? await send(command)
+                }
+                // Done, or given up: from here on the screen shows what the Mac says.
+                if outbox.commands.isEmpty { settleLight() }
+                try? await Task.sleep(until: next, clock: .continuous)
+            }
+            courier = nil
+        }
+    }
+
+    private func settleLight() {
+        defer { (confirmedLight, expectedLight) = (nil, nil) }
+        // Something else may have changed the light since, such as this iPhone over Bluetooth.
+        if let confirmedLight, strip.light == expectedLight { strip.expect(confirmedLight) }
+    }
+
     /// Relays a light command through the Mac when the iPhone is out of direct Bluetooth range.
     @discardableResult
     func relay(_ command: RelayLightCommand, patient: Bool = false, timeout: Duration? = nil) async throws -> MovieReply {
+        let reply = try await send(command, patient: patient, timeout: timeout)
+        WidgetBridge.publish()
+        return reply
+    }
+
+    /// Leaves the widgets to `WidgetBridge`, which waits for a drag to settle.
+    @discardableResult
+    private func send(_ command: RelayLightCommand, patient: Bool = false, timeout: Duration? = nil) async throws -> MovieReply {
         let data = try JSONEncoder().encode(command)
         let reply = try await ask(.lightCommand, payload: data, patient: patient, timeout: timeout)
         applyTelemetry(from: reply)
-        adopt(reply)
-        WidgetBridge.publish()
+        // An older answer would pull the slider back from under the finger.
+        if outbox.commands.isEmpty {
+            settleLight()
+            adopt(reply)
+        }
         return reply
+    }
+
+    /// Takes the Mac's sleep timer off the screen at once. It comes back if the Mac couldn't be told.
+    func cancelRemoteSleepTimer() {
+        guard let endsAt = remoteSleepTimerEndsAt else { return }
+        let total = remoteSleepTimerTotal
+        clearRemoteSleepTimer()
+        Task {
+            guard (try? await relay(.cancelSleepTimer)) == nil, remoteSleepTimerEndsAt == nil else { return }
+            remoteSleepTimerEndsAt = endsAt
+            remoteSleepTimerTotal = total
+            WidgetBridge.publish()
+        }
+    }
+
+    func clearRemoteSleepTimer() {
+        remoteSleepTimerEndsAt = nil
+        remoteSleepTimerTotal = 0
     }
 
     // MARK: Live Polling (while Movie Mode is active & app in foreground)
@@ -260,18 +331,25 @@ final class MacLink {
     }
 
     private func applyTelemetry(from reply: MovieReply) {
-        if let settings = reply.movieSettings { movieSettings = settings }
+        if !isEditingSettings {
+            if let settings = reply.movieSettings { movieSettings = settings }
+            if let audio = reply.isAudioReactive { isAudioReactive = audio }
+        }
         if let live = reply.liveColour { liveColour = live }
         if let list = reply.displays { displays = list }
         if let dark = reply.isScreenDark { isScreenDark = dark }
-        if let audio = reply.isAudioReactive { isAudioReactive = audio }
         if let end = reply.sleepTimerEndsAt, abs(end.timeIntervalSince(remoteSleepTimerEndsAt ?? .distantPast)) > 5 {
             remoteSleepTimerTotal = max(end.timeIntervalSinceNow, 0)
         }
         remoteSleepTimerEndsAt = reply.sleepTimerEndsAt
     }
 
+    private var isEditingSettings: Bool {
+        outbox.settings != nil || settingsEditedAt.map { .now - $0 < Self.editHold } ?? false
+    }
+
     private func adopt(_ reply: MovieReply) {
+        guard outbox.commands.isEmpty else { return }
         if let light = reply.light, let date = reply.changedAt { strip.adopt(light, changedAt: date) }
     }
 
@@ -281,7 +359,7 @@ final class MacLink {
         defer { isWaitingForApproval = false }
         let deadline = ContinuousClock.now + .seconds(45)
         while true {
-            let reply = try await askOnce(action, payload: payload, timeout: timeout)
+            let reply = try await askInTurn(action, payload: payload, timeout: timeout)
             switch reply.status {
             case .on, .off:
                 isPaired = true
@@ -298,6 +376,16 @@ final class MacLink {
                 try await Task.sleep(for: .seconds(1.5))
             }
         }
+    }
+
+    private func askInTurn(_ action: MovieRequest.Action, payload: Data?, timeout: Duration?) async throws -> MovieReply {
+        let previous = lastRequest
+        let request = Task {
+            _ = await previous?.result
+            return try await askOnce(action, payload: payload, timeout: timeout)
+        }
+        lastRequest = request
+        return try await request.value
     }
 
     /// `timeout` is for changes that make the Mac connect to the strip first.

@@ -14,6 +14,8 @@ struct SettingsScreen: View {
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var path: [Page] = []
+    /// It lives in the user defaults, so it is read again after coming back from its page.
+    @State private var solarLocationName = SolarLocation.load()?.name
     @State private var showsImporter = false
     @State private var backupMessage: String?
 
@@ -61,7 +63,11 @@ struct SettingsScreen: View {
             }
         }
         .tint(DS.Colors.signal)
-        .onAppear { strip.readRSSI() }
+        .onAppear {
+            strip.readRSSI()
+            solarLocationName = SolarLocation.load()?.name
+        }
+        .onChange(of: path) { solarLocationName = SolarLocation.load()?.name }
         .macProblemAlert()
         .fileImporter(isPresented: $showsImporter, allowedContentTypes: [.json]) { result in
             do {
@@ -125,7 +131,7 @@ struct SettingsScreen: View {
             rowDivider
             navRow(title: "Switch or find strips", icon: "magnifyingglass", page: .strips)
             rowDivider
-            navRow(title: "White-balance calibration", value: strip.calibration.isIdentity ? "Default" : "Tuned",
+            navRow(title: "White balance", value: strip.calibration.isIdentity ? "Default" : "Tuned",
                    icon: "slider.horizontal.3", page: .calibration)
             rowDivider
             toggleRow(title: "Smooth colour transitions", icon: "wand.and.sparkles", isOn: $strip.smoothTransitions)
@@ -158,7 +164,7 @@ struct SettingsScreen: View {
                     RowIcon(systemName: "paintpalette.fill")
                     let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 10))
                     layout {
-                        Text("Home quick colours")
+                        Text("Quick colours")
                             .textRole(.row)
                             .foregroundStyle(DS.Colors.ink)
                             .multilineTextAlignment(.leading)
@@ -222,8 +228,7 @@ struct SettingsScreen: View {
                     Lights.isFollowSunFeatureEnabled = enabled
                 }
             rowDivider
-            // `path` is read so that the name is up to date after coming back from its page.
-            navRow(title: "Solar location", value: path.isEmpty ? SolarLocation.load()?.name ?? "Not set" : nil,
+            navRow(title: "Solar location", value: solarLocationName ?? "Not set",
                    icon: "location.fill", page: .location)
             rowDivider
             navRow(title: "What to say to Siri", icon: "waveform.circle.fill", page: .siri)

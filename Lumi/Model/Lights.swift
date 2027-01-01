@@ -13,6 +13,13 @@ enum Lights {
         strip.link != .connected && !mac.isMovieOn && mac.isPaired && mac.isReachable
     }
 
+    /// The strip answers, directly or through the Mac, so `strip.light` is what it shows.
+    static var isShowingLight: Bool { strip.link == .connected || isRelayingViaMac }
+
+    static func isOn(_ preset: Preset) -> Bool {
+        isShowingLight && strip.light.isOn && preset.look.matches(strip.light.look)
+    }
+
     static var canChange: Bool {
         strip.link == .connected || mac.isMovieOn || isRelayingViaMac
     }
@@ -32,11 +39,10 @@ enum Lights {
     }
 
     /// Every full second before `end`, so all countdowns on a screen change together.
-    nonisolated static func ticks(to end: Date) -> PeriodicTimelineSchedule { .init(from: end - 86400, by: 1) }
+    nonisolated static func ticks(to end: Date) -> PeriodicTimelineSchedule { Countdown.ticks(to: end) }
 
     nonisolated static func countdown(to end: Date, from date: Date = .now) -> String {
-        let left = Duration.seconds(max(0, end.timeIntervalSince(date).rounded()))
-        return left.formatted(.time(pattern: left >= .seconds(3600) ? .hourMinuteSecond : .minuteSecond))
+        Countdown.text(to: end, from: date)
     }
 
     // MARK: Follow the Sun (Circadian)
@@ -81,7 +87,7 @@ enum Lights {
 
     static func setPower(_ on: Bool) {
         if isRelayingViaMac {
-            Task { _ = try? await mac.relay(.power(on)) }
+            mac.relaySoon(.power(on))
             return
         }
         change { $0.setPower(on) }
@@ -89,7 +95,7 @@ enum Lights {
 
     static func setColour(_ rgb: RGB, animated: Bool = true) {
         if isRelayingViaMac {
-            Task { _ = try? await mac.relay(.colour(rgb)) }
+            mac.relaySoon(.colour(rgb))
             return
         }
         change { $0.setColour(rgb, animated: animated) }
@@ -97,7 +103,7 @@ enum Lights {
 
     static func setBrightness(_ percent: Int) {
         if isRelayingViaMac {
-            Task { _ = try? await mac.relay(.brightness(percent)) }
+            mac.relaySoon(.brightness(percent))
             return
         }
         change { $0.setBrightness(percent) }
@@ -105,7 +111,7 @@ enum Lights {
 
     static func setEffect(_ effect: StripEffect) {
         if isRelayingViaMac {
-            Task { _ = try? await mac.relay(.effect(effect.code)) }
+            mac.relaySoon(.effect(effect.code))
             return
         }
         change { $0.setEffect(effect) }
@@ -113,7 +119,7 @@ enum Lights {
 
     static func setEffectSpeed(_ speed: Int) {
         if isRelayingViaMac {
-            Task { _ = try? await mac.relay(.effectSpeed(speed)) }
+            mac.relaySoon(.effectSpeed(speed))
             return
         }
         change { $0.setEffectSpeed(speed) }
@@ -121,7 +127,7 @@ enum Lights {
 
     static func setScene(_ scene: AmbientScene) {
         if isRelayingViaMac {
-            Task { _ = try? await mac.relay(.scene(scene)) }
+            mac.relaySoon(.scene(scene))
             return
         }
         change { $0.setScene(scene) }
@@ -129,7 +135,7 @@ enum Lights {
 
     static func apply(_ look: Look) {
         if isRelayingViaMac {
-            Task { _ = try? await mac.relay(.look(look)) }
+            mac.relaySoon(.look(look))
             return
         }
         change { $0.apply(look) }
@@ -137,13 +143,12 @@ enum Lights {
 
     static func startSleepTimer(minutes: Int) {
         if isRelayingViaMac {
-            Task { _ = try? await mac.relay(.sleepTimer(minutes: minutes)) }
+            mac.relaySoon(.sleepTimer(minutes: minutes))
             return
         }
         change { $0.startSleepTimer(minutes: minutes) }
+        // It runs here while the app is open. On leaving, `keepStrip` moves it to the Mac, so the iPhone is free to sleep.
         WidgetBridge.publish()
-        // The timer already runs here. The Mac takes it over if it can, so the iPhone is free to sleep.
-        Task { await handOffSleepTimer() }
     }
 
     /// Shorter timers aren't worth moving: the strip would change hands just before the fade.
@@ -187,9 +192,7 @@ enum Lights {
 
     static func cancelSleepTimer() {
         strip.cancelSleepTimer()
-        if mac.remoteSleepTimerEndsAt != nil {
-            Task { _ = try? await mac.relay(.cancelSleepTimer) }
-        }
+        mac.cancelRemoteSleepTimer()
         WidgetBridge.publish()
     }
 

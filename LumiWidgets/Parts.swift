@@ -34,11 +34,11 @@ struct Rocker: View {
     var body: some View {
         VStack(spacing: 0) {
             half(isPressedIn: isOn) {
-                VStack(spacing: 3) {
+                VStack(spacing: 4) {
                     if isFull {
-                        Capsule()
-                            .fill(isOn ? DS.Colors.ink : DS.Colors.control)
-                            .frame(width: 11, height: 2.5)
+                        Circle()
+                            .fill(isOn ? DS.Colors.sigRecovery : DS.Colors.control)
+                            .frame(width: 4, height: 4)
                     }
                     Capsule().frame(width: 2.5, height: 9)
                 }
@@ -137,17 +137,25 @@ struct ColourRow: View {
     }
 }
 
-/// Brightness as a row of glass ticks, with one tap to any of five levels.
+/// Brightness as a row of glass ticks in the colour of the light, with one tap to any of five levels.
 struct LevelBar: View {
     var snapshot: Snapshot
     var height: CGFloat = 44
     /// Each lies within its own fifth of the bar.
     private static let levels = [10, 25, 50, 75, 100]
+    @Environment(\.self) private var environment
+
+    /// Ink where the colour is too dark for the wall, which it also lights a little.
+    private var fill: Color {
+        guard snapshot.light.isOn, !snapshot.isMovieOn else { return DS.Colors.ink }
+        let light = snapshot.light.look.colours[0].color
+        return light.standsOut(from: DS.Wall.bottom.mix(with: light, by: 0.3), in: environment) ? light : DS.Colors.ink
+    }
 
     private var level: Int { snapshot.light.isOn && !snapshot.isMovieOn ? snapshot.light.brightness : 0 }
 
     var body: some View {
-        SegmentedEnergyBar(progress: Double(level) / 100, segments: 20, fill: DS.Colors.ink, height: height)
+        SegmentedEnergyBar(progress: Double(level) / 100, segments: 20, fill: fill, height: height)
             .widgetAccentable()
             .accessibilityHidden(true)
             .overlay {

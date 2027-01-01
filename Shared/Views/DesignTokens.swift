@@ -284,13 +284,13 @@ extension View {
 }
 
 /// Marks the chosen one of several pictures: it draws back a little, inside a ring.
-private struct ChosenRing: ViewModifier {
+struct ChosenRing: ViewModifier {
     let isChosen: Bool
     let radius: CGFloat
-    private let gap: CGFloat = 5
+    static let gap: CGFloat = 5
 
     func body(content: Content) -> some View {
-        let inset = isChosen ? gap : 0
+        let inset = isChosen ? Self.gap : 0
         let inner = RoundedRectangle(cornerRadius: max(radius - inset, 4), style: .continuous)
         content
             .clipShape(inner)
@@ -343,7 +343,7 @@ struct PrimaryButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         Capsuled(configuration: configuration, label: DS.Colors.onSignal, fill: DS.Colors.signal,
-                 hover: DS.Colors.signal.mix(with: DS.Colors.control, by: 0.18), size: size, fillsWidth: fillsWidth)
+                 hover: DS.Colors.signal.mix(with: DS.Colors.control, by: 0.18), size: size, fillsWidth: fillsWidth, lifts: true)
     }
 }
 
@@ -370,13 +370,17 @@ private struct Capsuled: View {
     let hover: Color
     let size: CapsuleSize
     let fillsWidth: Bool
+    /// Grows a little under the pointer.
+    var lifts = false
 
     #if os(macOS)
     private var height: CGFloat { size == .regular ? 32 : 28 }
     private let reach: CGFloat = 0
+    private var hoverScale: CGFloat { lifts && isHovered && isEnabled && !reduceMotion ? 1.025 : 1 }
     #else
     private var height: CGFloat { size == .regular ? 44 : 32 }
     private var reach: CGFloat { size == .regular ? 0 : 6 }
+    private let hoverScale: CGFloat = 1
     #endif
 
     var body: some View {
@@ -389,7 +393,7 @@ private struct Capsuled: View {
             .background(isHovered && isEnabled ? hover : fill, in: Capsule())
             .contentShape(Rectangle().inset(by: -reach))
             .opacity(!isEnabled ? 0.5 : configuration.isPressed && reduceMotion ? 0.82 : 1)
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : hoverScale)
             .animation(DS.Motion.press, value: configuration.isPressed)
             .animation(.easeOut(duration: 0.15), value: isHovered)
             .onHover { isHovered = $0 }
@@ -644,15 +648,15 @@ struct RowDivider: View {
     }
 }
 
-/// Filled while something is connected or running, open while it isn't. The words beside it carry the meaning.
+/// Green while something is connected or running, open while it isn't. The words beside it carry the meaning.
 struct StatusDot: View {
     var isActive: Bool
 
     var body: some View {
         Circle()
-            .strokeBorder(DS.Colors.ink, lineWidth: isActive ? 4 : 1.5)
+            .strokeBorder(isActive ? DS.Colors.sigRecovery : DS.Colors.inkMuted, lineWidth: isActive ? 4 : 1.5)
             .frame(width: 8, height: 8)
-            .background { Circle().fill(DS.Colors.tint).padding(-4).opacity(isActive ? 1 : 0) }
+            .background { Circle().fill(DS.Colors.sigRecovery.opacity(0.22)).padding(-4).opacity(isActive ? 1 : 0) }
             .padding(.horizontal, 4)
             .accessibilityHidden(true)
     }
@@ -756,230 +760,6 @@ struct LightDot: View {
 }
 
 // MARK: - Glass Charts
-
-/// Data item for GlassDonutChart (replaces static 2D donut/pie slices).
-struct GlassDonutSlice: Identifiable, Hashable {
-    let id: String
-    let label: String
-    let value: Double
-    let formattedValue: String
-    let color: Color
-    let highlight: Color
-
-    init(id: String? = nil, label: String, value: Double, formattedValue: String, color: Color, highlight: Color? = nil) {
-        self.id = id ?? label
-        self.label = label
-        self.value = max(0, value)
-        self.formattedValue = formattedValue
-        self.color = color
-        self.highlight = highlight ?? color.opacity(0.72)
-    }
-
-    func hash(into hasher: inout Hasher) { hasher.combine(id) }
-    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
-}
-
-/// 6-layer interactive 3D glassy segmented donut chart (replaces flat 2D donut/pie charts).
-struct GlassDonutChart: View {
-    let slices: [GlassDonutSlice]
-    let title: String
-    let totalText: String
-    var unit: String = ""
-    var lineWidth: CGFloat = 24
-    var gap: CGFloat = 6
-    var nocturnal: Bool = false
-
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var selectedID: String?
-    @State private var appeared = false
-
-    private var isDark: Bool { nocturnal || scheme == .dark }
-    private var total: Double { max(slices.reduce(0) { $0 + $1.value }, 0.0001) }
-
-    private var activeSlice: GlassDonutSlice? {
-        guard let selectedID else { return nil }
-        return slices.first { $0.id == selectedID }
-    }
-
-    private struct SegmentRange: Identifiable {
-        let slice: GlassDonutSlice
-        let start: Double
-        let end: Double
-        let share: Int
-        var id: String { slice.id }
-    }
-
-    private func ranges(radius: CGFloat) -> [SegmentRange] {
-        let circumference = max(2 * .pi * radius, 1)
-        let halfTrim = slices.count > 1 ? Double((lineWidth + gap) / circumference) / 2.0 : 0
-        var cursor = 0.0
-        return slices.map { slice in
-            let fraction = slice.value / total
-            let rawStart = cursor
-            let rawEnd = cursor + fraction
-            cursor = rawEnd
-            let mid = (rawStart + rawEnd) / 2.0
-            let hasRoom = fraction > halfTrim * 2.0 + 0.002
-            let from = slices.count > 1 ? (hasRoom ? rawStart + halfTrim : mid - 0.001) : 0
-            let to = slices.count > 1 ? (hasRoom ? rawEnd - halfTrim : mid + 0.001) : min(fraction, 1)
-            return SegmentRange(slice: slice, start: from, end: to, share: Int((fraction * 100).rounded()))
-        }
-    }
-
-    var body: some View {
-        GeometryReader { proxy in
-            let side = min(proxy.size.width, proxy.size.height)
-            let radius = max((side - lineWidth - 22) / 2, 24)
-            let segments = ranges(radius: radius)
-
-            ZStack {
-                // Layer 1: Frosted outer glass housing disc
-                Circle()
-                    .fill(isDark ? DS.Colors.nightCard.opacity(0.84) : Color.white.opacity(0.76))
-                    .overlay(Circle().strokeBorder(Color.white.opacity(isDark ? 0.20 : 0.85), lineWidth: 1))
-                    .shadow(color: Color.black.opacity(isDark ? 0.45 : 0.12), radius: 14, y: 5)
-
-                // Layer 2: Recessed grooved trough
-                Circle()
-                    .stroke(
-                        LinearGradient(
-                            colors: isDark
-                                ? [Color(rgba: 0x0B0F1CFF), Color(rgba: 0x262E47FF)]
-                                : [Color(rgba: 0xD5DEECFF), Color(rgba: 0xF5F8FDFF)],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        ),
-                        lineWidth: lineWidth + 4
-                    )
-                    .frame(width: radius * 2, height: radius * 2)
-
-                // Layers 3–5: Caustic under-glow, volumetric optical glass arcs & specular bevel rims
-                ForEach(segments) { seg in
-                    let isSelected = selectedID == seg.id
-                    let isDimmed = selectedID != nil && !isSelected
-                    let progressEnd = appeared ? seg.end : seg.start
-
-                    ZStack {
-                        // Layer 3: Colored caustic under-glow
-                        Circle()
-                            .trim(from: seg.start, to: progressEnd)
-                            .stroke(seg.slice.color, style: StrokeStyle(lineWidth: lineWidth - 2, lineCap: .round))
-                            .rotationEffect(.degrees(-90))
-                            .blur(radius: 7)
-                            .offset(y: 4)
-                            .opacity(isSelected ? 0.62 : 0.36)
-
-                        // Layer 4: Translucent volumetric glass body
-                        Circle()
-                            .trim(from: seg.start, to: progressEnd)
-                            .stroke(
-                                LinearGradient(
-                                    colors: [seg.slice.highlight, seg.slice.color],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ),
-                                style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
-                            )
-                            .rotationEffect(.degrees(-90))
-                            .opacity(0.92)
-
-                        // Layer 5a: Cylindrical top-left glossy bevel highlight
-                        Circle()
-                            .trim(from: seg.start, to: progressEnd)
-                            .stroke(
-                                LinearGradient(
-                                    colors: [.white.opacity(0.62), .white.opacity(0.08), .black.opacity(0.12), .white.opacity(0.24)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ),
-                                style: StrokeStyle(lineWidth: lineWidth * 0.54, lineCap: .round)
-                            )
-                            .rotationEffect(.degrees(-90))
-
-                        // Layer 5b: Crisp specular outer rim catchlight
-                        Circle()
-                            .trim(from: seg.start, to: progressEnd)
-                            .stroke(
-                                LinearGradient(
-                                    colors: [.white.opacity(0.82), .white.opacity(0.10), .white.opacity(0.38)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ),
-                                style: StrokeStyle(lineWidth: 1.5, lineCap: .round)
-                            )
-                            .frame(width: (radius + lineWidth * 0.30) * 2, height: (radius + lineWidth * 0.30) * 2)
-                            .rotationEffect(.degrees(-90))
-                    }
-                    .frame(width: radius * 2, height: radius * 2)
-                    .scaleEffect(isSelected && !reduceMotion ? 1.045 : 1.0)
-                    .opacity(isDimmed ? 0.42 : 1.0)
-                    .contentShape(Circle().trim(from: seg.start, to: seg.end).stroke(style: StrokeStyle(lineWidth: lineWidth + 10, lineCap: .round)).rotation(.degrees(-90)))
-                    .onTapGesture {
-                        withAnimation(reduceMotion ? DS.Motion.fade : DS.Motion.slide) {
-                            selectedID = (selectedID == seg.id) ? nil : seg.id
-                        }
-                    }
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityLabel("\(seg.slice.label), \(seg.slice.formattedValue), \(seg.share) percent")
-                }
-
-                // Layer 6: Frosted center glass medallion hub
-                let hubSize = max((radius - lineWidth / 2) * 1.62, 64)
-                Circle()
-                    .fill(
-                        RadialGradient(
-                            colors: isDark
-                                ? [Color(rgba: 0x262E47FF), Color(rgba: 0x151929FF)]
-                                : [.white, Color(rgba: 0xEEF3FAFF)],
-                            center: .topLeading,
-                            startRadius: 4,
-                            endRadius: hubSize
-                        )
-                    )
-                    .overlay(Circle().strokeBorder(Color.white.opacity(isDark ? 0.22 : 0.90), lineWidth: 1))
-                    .shadow(color: Color.black.opacity(isDark ? 0.35 : 0.10), radius: 10, y: 4)
-                    .frame(width: hubSize, height: hubSize)
-                    .overlay {
-                        VStack(spacing: 2) {
-                            Text(activeSlice?.label ?? title)
-                                .font(.caption)
-                                .fontWeight(.medium)
-                                .foregroundStyle(isDark ? Color(rgba: 0x9FA4B2FF) : DS.Colors.inkMuted)
-                                .lineLimit(1)
-                            Text(activeSlice?.formattedValue ?? totalText)
-                                .textRole(.metric)
-                                .foregroundStyle(isDark ? Color(rgba: 0xF4F6FAFF) : DS.Colors.ink)
-                                .contentTransition(.numericText())
-                            if let active = activeSlice {
-                                let pct = Int(((active.value / total) * 100).rounded())
-                                Text(unit.isEmpty ? "\(pct)%" : "\(unit) · \(pct)%")
-                                    .font(.caption2)
-                                    .fontWeight(.medium)
-                                    .foregroundStyle(isDark ? Color(rgba: 0x9FA4B2FF) : DS.Colors.inkMuted)
-                            } else if !unit.isEmpty {
-                                Text(unit)
-                                    .font(.caption2)
-                                    .fontWeight(.medium)
-                                    .foregroundStyle(isDark ? Color(rgba: 0x9FA4B2FF) : DS.Colors.inkMuted)
-                            }
-                        }
-                        .padding(8)
-                    }
-                    .onTapGesture {
-                        withAnimation(reduceMotion ? DS.Motion.fade : DS.Motion.slide) { selectedID = nil }
-                    }
-            }
-            .frame(width: side, height: side)
-            .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
-        }
-        .aspectRatio(1, contentMode: .fit)
-        .onAppear {
-            if reduceMotion { appeared = true }
-            else { withAnimation(DS.Motion.ring) { appeared = true } }
-        }
-    }
-}
 
 /// One value as a ring of coloured glass in a groove, with the number on its hub.
 struct GlassRingMedallion: View {
@@ -1152,8 +932,13 @@ extension Color {
 
     /// A faint edge, or a clear one where the colour hardly differs from the surface, such as white on paper.
     func outline(on surface: Color, in environment: EnvironmentValues) -> Color {
+        standsOut(from: surface, in: environment) ? DS.Colors.edge : DS.Colors.control
+    }
+
+    /// 3:1, what WCAG asks of a shape.
+    func standsOut(from surface: Color, in environment: EnvironmentValues) -> Bool {
         let own = luminance(in: environment) + 0.05, other = surface.luminance(in: environment) + 0.05
-        return max(own, other) / min(own, other) < 3 ? DS.Colors.control : DS.Colors.edge
+        return max(own, other) / min(own, other) >= 3
     }
 }
 

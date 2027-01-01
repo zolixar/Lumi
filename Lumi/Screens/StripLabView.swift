@@ -138,8 +138,7 @@ struct StripLabView: View {
                 section("Raw hex packet (characteristic FFF3)") {
                     VStack(spacing: 12) {
                         TextField("7e 00 04 01 00 00 00 00 ef", text: $rawHex)
-                            .font(.callout)
-                            .monospacedDigit()
+                            .font(.system(.callout, design: .monospaced))
                             .autocorrectionDisabled()
                             .textInputAutocapitalization(.never)
                             .field()
@@ -191,8 +190,7 @@ struct StripLabView: View {
                                             .foregroundStyle(DS.Colors.inkMuted)
                                     }
                                     Text(entry.hex)
-                                        .textRole(.caption)
-                                        .monospacedDigit()
+                                        .font(.system(.footnote, design: .monospaced))
                                         .foregroundStyle(DS.Colors.inkMuted)
                                 }
                                 .padding(.horizontal, 16)

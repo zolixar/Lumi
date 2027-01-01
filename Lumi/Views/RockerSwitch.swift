@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The wall switch, drawn in flat greys. It hangs on the lit wall, so it is dark in both themes.
+/// The wall switch, drawn in flat greys, with a small light while it is on. It hangs on the lit wall, so it is dark in both themes.
 struct RockerSwitch: View {
     @Binding var isOn: Bool
 
@@ -8,10 +8,11 @@ struct RockerSwitch: View {
         Button { isOn.toggle() } label: {
             VStack(spacing: 0) {
                 half(isPressedIn: isOn) {
-                    VStack(spacing: 5) {
-                        Capsule()
-                            .fill(isOn ? DS.Colors.ink : DS.Colors.control)
-                            .frame(width: 18, height: 3.5)
+                    VStack(spacing: 8) {
+                        Circle()
+                            .fill(isOn ? DS.Colors.sigRecovery : DS.Colors.control)
+                            .frame(width: 5, height: 5)
+                            .shadow(color: DS.Colors.sigRecovery.opacity(isOn ? 0.8 : 0), radius: 3)
                         Capsule().frame(width: 2.8, height: 12)
                     }
                 }

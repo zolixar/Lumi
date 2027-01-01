@@ -1,7 +1,7 @@
 import SwiftUI
 import WidgetKit
 
-/// Every colour is a button.
+/// Every colour is a button. Your quick colours come first.
 struct ColoursWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "colours", provider: SnapshotProvider()) { ColoursWidgetView(entry: $0) }
@@ -17,9 +17,16 @@ private struct ColoursWidgetView: View {
     @Environment(\.widgetFamily) private var family
 
     private var rows: [[Swatch]] {
-        if family == .systemMedium { return [Swatch.hues, Swatch.grid[1], Swatch.whites] }
-        let nine = Swatch.hues + [Swatch.white]
+        if family == .systemMedium { return [quick(8), Swatch.grid[1], Swatch.whites] }
+        let nine = quick(9)
         return stride(from: 0, to: 9, by: 3).map { Array(nine[$0..<$0 + 3]) }
+    }
+
+    /// The quick colours, filled up with the usual ones, so the rows stay full.
+    private func quick(_ count: Int) -> [Swatch] {
+        let chosen = entry.snapshot.quickSwatches
+        let usual = (Swatch.hues + [Swatch.white]).filter { swatch in !chosen.contains { $0.rgb == swatch.rgb } }
+        return Array((chosen + usual).prefix(count))
     }
 
     var body: some View {
@@ -27,7 +34,7 @@ private struct ColoursWidgetView: View {
             if let problem = entry.problem {
                 Text(problem).textRole(.secondary, weight: .semibold).foregroundStyle(DS.Colors.ink).lineLimit(1).minimumScaleFactor(0.7)
             }
-            ForEach(rows, id: \.self) { ColourRow(swatches: $0, snapshot: entry.snapshot) }
+            ForEach(Array(rows.enumerated()), id: \.offset) { ColourRow(swatches: $0.element, snapshot: entry.snapshot) }
         }
         .padding(13)
         .changesInstantly()
